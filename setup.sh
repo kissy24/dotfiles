@@ -156,6 +156,12 @@ install_pre_commit() (
     (cd "$REPO_ROOT" && pre-commit install --hook-type commit-msg --install-hooks)
 )
 
+# The publication checker uses curl before the Linux package bootstrap.
+if ! command -v curl >/dev/null 2>&1; then
+    echo "Error: curl is required before setup. On Ubuntu/Debian install the curl package first." >&2
+    exit 1
+fi
+
 # Stop before installing packages or deploying configuration. Keep API credentials
 # scoped to the checker, rather than exposing them to dependency setup programs.
 dependency_check_token=${GITHUB_TOKEN:-${GH_TOKEN:-}}

@@ -106,3 +106,11 @@ GITHUB_TOKEN=test-only-token GH_TOKEN=test-only-token \
     bash -c 'set -euo pipefail; REPO_ROOT=$1; eval "$2"; test -z "${GITHUB_TOKEN:-}"; test -z "${GH_TOKEN:-}"' \
     _ "$TMP_ROOT/preflight" "$gate"
 echo 'Publication preflight stops setup before changes and scopes API credentials.'
+
+# Minimal Linux machines need an actionable error before the publication gate.
+mkdir "$TMP_ROOT/no-curl"
+ln -s "$(command -v dirname)" "$TMP_ROOT/no-curl/dirname"
+status=0
+PATH="$TMP_ROOT/no-curl" /bin/bash "$TMP_ROOT/preflight/setup.sh" > "$TMP_ROOT/no-curl-log" 2>&1 || status=$?
+test "$status" -eq 1
+grep -Fq 'curl is required before setup' "$TMP_ROOT/no-curl-log"

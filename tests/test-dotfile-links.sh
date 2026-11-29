@@ -109,8 +109,11 @@ cancel_home="$TMP_ROOT/cancel"
 mkdir -p "$cancel_home"
 ln -s "$REPO_ROOT/.zshrc" "$cancel_home/.zshrc"
 cp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
+mkdir -p "$cancel_home/bin"
+printf '#!/bin/sh\nexit 0\n' > "$cancel_home/bin/brew"
+chmod +x "$cancel_home/bin/brew"
 for answer in N ''; do
-    HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" \
+    PATH="$cancel_home/bin:$PATH" HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" \
         "$REPO_ROOT/uninstall.sh" --packages <<< "$answer"
     test -L "$cancel_home/.zshrc"
     cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
@@ -118,6 +121,6 @@ done
 HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" \
     "$REPO_ROOT/uninstall.sh"
 test ! -L "$cancel_home/.zshrc"
-test ! -e "$cancel_home/.wslconfig"
+cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
 
 echo "Dotfile backup, migration, and uninstall tests passed."

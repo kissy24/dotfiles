@@ -1,6 +1,6 @@
 local config = require("lazy.core.config")
 local git = require("lazy.manage.git")
-local lock = vim.json.decode(table.concat(vim.fn.readfile(config.options.lockfile), "\n"))
+local lock = vim.json.decode(table.concat(vim.fn.readfile(vim.env.DOTFILES_EXPECTED_LOCK or config.options.lockfile), "\n"))
 
 for name, plugin in pairs(config.plugins) do
     if not plugin._.is_local then
@@ -15,5 +15,8 @@ for name, plugin in pairs(config.plugins) do
             assert(not task:has_errors(), name .. " has a failed installation task")
         end
     end
+end
+for name in pairs(lock) do
+    assert(config.plugins[name], name .. " is locked but missing from the active plugin set")
 end
 print("Neovim plugins match the lockfile.")

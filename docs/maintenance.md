@@ -31,7 +31,7 @@ worktreeは実行環境を共有します。未信頼PRのスクリプトやNeov
 | ネイティブLSP | [native-lsp.json](../packages/native-lsp.json)。LuaLS・Marksmanは検証済みasset、goplsは固定bottleから導入 |
 | Neovim・Sheldon | [Neovimの設定](../.config/nvim/lua/plugins/)、[lazy-lock.json](../.config/nvim/lazy-lock.json)、[Sheldonの設定](../.config/sheldon/plugins.toml) |
 
-Neovimプラグインの更新は隔離した環境で `:Lazy update` を実行し、変更した `lazy-lock.json` を作業用worktreeへ戻して検証します。初回のlazy.nvimも固定コミットから読み込みます。セットアップは管理対象の設定で `Lazy! restore` と `sheldon lock` を実行します。
+Neovimプラグインの更新は隔離した環境で `:Lazy update` を実行し、変更した `lazy-lock.json` を作業用worktreeへ戻して検証します。初回のlazy.nvimも固定コミットから読み込みます。セットアップは管理対象の設定でロックの一時コピーを使って不足プラグインを導入し、元の固定SHAから `Lazy! restore` を実行して各HEADを照合します。Sheldonは `sheldon lock` で初期化します。
 
 ## ローカル検証とCI
 
