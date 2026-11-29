@@ -9,7 +9,11 @@ unset NVIM_APPNAME SHELDON_CONFIG_DIR SHELDON_CONFIG_FILE
 cat > "$tmp_root/bin/nvim" <<'NVIM'
 #!/bin/bash
 set -eu
-test "$DOTFILES_NVIM_CHECK" = 'vim.cmd("Lazy! restore")'
+cmp "$DOTFILES_EXPECTED_LOCK" "$DOTFILES_LAZY_WORK_LOCK"
+case "$DOTFILES_NVIM_CHECK" in
+    *"Lazy! restore"*) test -f "$DOTFILES_VERIFY_LOCK" ;;
+    *) echo stale > "$DOTFILES_LAZY_WORK_LOCK"; exit 0 ;;
+esac
 test "$2" = -u
 test "$3" = "$XDG_CONFIG_HOME/nvim/init.lua"
 echo nvim >> "$CALLS"

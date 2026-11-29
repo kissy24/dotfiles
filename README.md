@@ -8,9 +8,9 @@ macOS・Ubuntu/WSL向けの個人開発環境です。WezTermからHerdrの永�
 
 | 環境 | 自分で用意するもの |
 | --- | --- |
-| 共通 | Git、Python 3.9以上、インターネット接続。WezTermとフォント `HackGen Console NF` は端末を表示するOSにインストール |
+| 共通 | Git、Python 3.9以上、curl、インターネット接続。WezTermとフォント `HackGen Console NF` は端末を表示するOSにインストール |
 | macOS | Zsh、`brew` を実行できるHomebrew。固定bottleの対象はSonoma以降のIntel／Apple Silicon Mac |
-| Ubuntu/Debian | `apt-get` と `sudo` が使えるx86_64／arm64環境。セットアップがZshなどの前提パッケージと、不足しているHomebrewを導入 |
+| Ubuntu/Debian | `apt-get` と `sudo` が使えるx86_64／arm64環境。最小構成でcurlがない場合は先に `sudo apt-get install curl` を実行。セットアップがZshなどの前提パッケージと、不足しているHomebrewを導入 |
 | WSL | 上記Linux環境に加えてWindows版WezTerm。PowerShellの `wsl.exe -l -q` で対象の登録名を確認 |
 
 **既存環境で実行する場合**は、次の変更を確認してください。
@@ -52,9 +52,9 @@ Windows版WezTerm用の設定は手動で読み込ませます。WSLのcheckout�
 
 ## アンインストールと復元
 
-checkoutで `./uninstall.sh` を実行すると、管理対象のリンクを解除します。WSLではWindows側の `.wslconfig` も、管理版と内容が完全に一致すれば削除します。追記・変更したものは保持します。パッケージとバックアップは残ります。
+checkoutで `./uninstall.sh` を実行すると、管理対象のリンクを解除します。WSLではWindows側の `.wslconfig` も、このディストリビューションで配備したパスとSHA256の記録に一致する場合だけ削除します。既存の同内容ファイル、編集済みファイル、旧版で配備した記録のないファイルは保持します。パッケージとバックアップは残ります。
 
 - **以前の設定へ戻す**には、該当するバックアップ内の `original` を元のパスへ移動します。復元先にファイルが残っていれば先に退避してください。複数のバックアップがあれば復元したいものを選びます。Windowsに手動で置いた `.wezterm.lua` も、必要に応じて以前の設定へ戻してください。
-- **パッケージも削除する**場合は `./uninstall.sh --packages` を実行します。最初の確認で `y` と答えると、上記の設定に加えて、導入前からあったものを含むBrewfileのインストール済みformula、uv管理のpre-commit、管理用LSPディレクトリを削除します。APTパッケージは残ります。`N` または空の入力で操作全体を中止できます。
+- **パッケージも削除する**場合は `./uninstall.sh --packages` を実行します。導入済みの削除候補を表示し、pinや対象外の依存元があれば変更前に停止します。確認で `y` と答えると、上記の設定に加えて、導入前からあったものを含むBrewfileのインストール済みformula、uv管理のpre-commit、管理用LSPディレクトリを削除します。Git hookの解除対象はこのcheckoutです。Homebrewの依存の自動削除は無効にし、APTパッケージも残します。`N` または空の入力で操作全体を中止できます。
 
 [MIT License](LICENSE)

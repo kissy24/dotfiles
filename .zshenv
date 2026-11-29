@@ -1,3 +1,4 @@
-# Ubuntuの/etc/zsh/zshrcによるcompinitを無効化する。
-# 補完は管理対象の.zshrcで生成済みdumpを使って初期化する。
-skip_global_compinit=1
+# 管理版の.zshrcがcompinitを呼ぶ場合だけUbuntu側の二重初期化を省く。
+if [[ ${ZDOTDIR:-$HOME}/.zshrc -ef ${${(%):-%x}:A:h}/.zshrc ]]; then
+    skip_global_compinit=1
+fi

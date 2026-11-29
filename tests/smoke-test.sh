@@ -6,6 +6,8 @@ case "$#:${1-}" in
         echo "Checking configuration deployment, setup policy, and dependency cooldown..."
         ./tests/test-plugin-restore.sh
         ./tests/test-dotfile-links.sh
+        PYTHONDONTWRITEBYTECODE=1 python3 tests/test_uninstall_packages.py
+        ./tests/test-wsl-config.sh
         ./tests/test-config-deployment.sh
         PYTHONDONTWRITEBYTECODE=1 python3 tests/test_config_parent_links.py
         ./tests/test-setup-policy.sh
@@ -34,12 +36,14 @@ cleanup() {
 trap cleanup EXIT
 
 python3 tests/test_bootstrap_wheels.py
+python3 tests/test_mixed_plugin_restore.py
+PYTHONDONTWRITEBYTECODE=1 python3 tests/test_uninstall_packages.py UninstallTests.test_real_hooks_from_other_repo
 
 echo "Checking Neovim failure propagation..."
 ./tests/test-nvim-check.sh
 
 echo "Checking locked Neovim plugin revisions..."
-./scripts/run-nvim-check.sh 'dofile("tests/test-nvim-lock.lua")'
+./scripts/run-nvim-check.sh 'dofile("scripts/verify-nvim-lock.lua")'
 
 echo "Checking Neovim plugin initialization..."
 ./scripts/run-nvim-check.sh 'dofile("tests/test-nvim-plugin-init.lua")'
@@ -72,27 +76,16 @@ echo "Checking Zsh completion permission checks..."
 echo "Checking Zsh environment initialization with an existing Cargo environment..."
 mkdir -p "$TMP_ROOT/zsh-home/.cargo"
 printf 'export DOTFILES_TEST_CARGO_LOADED=1\n' > "$TMP_ROOT/zsh-home/.cargo/env"
+ln -s "$PWD/.zshenv" "$TMP_ROOT/zsh-home/.zshenv"
+ln -s "$PWD/.zshrc" "$TMP_ROOT/zsh-home/.zshrc"
 HOME="$TMP_ROOT/zsh-home" ZDOTDIR="$TMP_ROOT/zsh-home" zsh -dfc '
     unset DOTFILES_TEST_CARGO_LOADED skip_global_compinit
-    source "$1" || exit 1
+    source "$ZDOTDIR/.zshenv" || exit 1
     [[ "$skip_global_compinit" = 1 && -z "${DOTFILES_TEST_CARGO_LOADED:-}" ]]
-' _ "$PWD/.zshenv"
-
-echo "Checking safe WSL configuration installation..."
-WSL_CONFIG_DEST="$TMP_ROOT/windows/.wslconfig" DOTFILES_TEST_WSL=1 \
-    ./scripts/install-wsl-config.sh
-cmp .wslconfig "$TMP_ROOT/windows/.wslconfig"
-printf 'sentinel\n' > "$TMP_ROOT/windows/.wslconfig"
-WSL_CONFIG_DEST="$TMP_ROOT/windows/.wslconfig" DOTFILES_TEST_WSL=1 \
-    ./scripts/install-wsl-config.sh
-test "$(cat "$TMP_ROOT/windows/.wslconfig")" = sentinel
-WSL_CONFIG_DEST="$TMP_ROOT/windows/.wslconfig" DOTFILES_TEST_WSL=1 \
-    ./scripts/install-wsl-config.sh 1
-cmp .wslconfig "$TMP_ROOT/windows/.wslconfig"
-grep -qx sentinel "$TMP_ROOT"/windows/.wslconfig.backup-*/original
-WSL_CONFIG_DEST="$TMP_ROOT/windows/.wslconfig" DOTFILES_TEST_WSL=1 \
-    ./scripts/install-wsl-config.sh remove
-test ! -e "$TMP_ROOT/windows/.wslconfig"
+'
+unlink "$TMP_ROOT/zsh-home/.zshrc"
+printf '# personal zshrc\n' > "$TMP_ROOT/zsh-home/.zshrc"
+ZDOTDIR="$TMP_ROOT/zsh-home" zsh -dfc 'unset skip_global_compinit; source "$ZDOTDIR/.zshenv"; [[ -z ${skip_global_compinit-} ]]'
 
 echo "Checking ripgrep search..."
 printf 'alpha\nbeta\n' > "$TMP_ROOT/search.txt"
