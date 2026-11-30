@@ -6,7 +6,9 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
+import subprocess
 import tarfile
 import tempfile
 
@@ -31,6 +33,22 @@ def unpack_lua(archive, destination):
                 path.chmod(0o755 if member.mode & 0o111 else 0o644)
 
 
+def elf_interpreter(binary):
+    headers = subprocess.check_output(["readelf", "--wide", "--program-headers", binary],
+                                      text=True, env=dict(os.environ, LC_ALL="C"))
+    match = re.search(r"\[Requesting program interpreter: ([^\]]+)\]", headers)
+    return match[1] if match else None
+
+
+def relocate_gopls(binary, loader, work):
+    if elf_interpreter(binary) == "@@HOMEBREW_PREFIX@@/lib/ld.so":
+        section = work / "interp"
+        section.write_bytes(os.fsencode(loader) + b"\0")
+        subprocess.run(["objcopy", "--update-section", f".interp={section}", binary], check=True)
+        if elf_interpreter(binary) != loader:
+            raise ValueError("gopls ELF interpreter was not relocated")
+
+
 def install():
     base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "dotfiles-lsp/native"
     base.mkdir(parents=True, exist_ok=True)
@@ -43,7 +61,15 @@ def install():
     marksman = "marksman-macos" if osname == "darwin" else "marksman-linux-" + arch
     assets = {name: locked_asset(specs[name], filename, now)
               for name, filename in (("lua", lua), ("marksman", marksman))}
-    identity = hashlib.sha256((assets["lua"][1] + assets["marksman"][1] + bottles["gopls"]["digest"]).encode()).hexdigest()
+    identity = assets["lua"][1] + assets["marksman"][1] + bottles["gopls"]["digest"]
+    loader = None
+    if osname == "linux":
+        # Use the host ABI and give old, unrelocated installations a new release directory.
+        loader = elf_interpreter("/bin/sh")
+        if not loader or not os.path.isabs(loader) or not os.access(loader, os.X_OK):
+            raise ValueError(f"Could not determine the system ELF interpreter: {loader!r}")
+        identity += ":interp=" + loader
+    identity = hashlib.sha256(identity.encode()).hexdigest()
     target = base / identity
     with tempfile.TemporaryDirectory(dir=base) as tmp:
         work = Path(tmp)
@@ -67,7 +93,11 @@ def install():
                     raise ValueError("Unexpected gopls executable")
                 with archive.extractfile(member) as src, (output / "gopls").open("xb") as dst:
                     shutil.copyfileobj(src, dst)
-            (output / "gopls").chmod(0o755)
+            gopls = output / "gopls"
+            gopls.chmod(0o755)
+            if loader:
+                relocate_gopls(gopls, loader, work)
+            subprocess.run([gopls, "version"], check=True)
             try:
                 output.rename(target)
             except OSError:

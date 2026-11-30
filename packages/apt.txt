@@ -1,4 +1,5 @@
 build-essential
+binutils
 procps
 python3
 curl
