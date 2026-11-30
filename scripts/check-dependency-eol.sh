@@ -16,9 +16,25 @@ fetch() {
     curl --fail --silent --show-error --location --retry 3 "$@" "$url"
 }
 
-is_true() {
-    local field=$1
-    grep -Eq "\"${field}\"[[:space:]]*:[[:space:]]*true"
+check_fields() {
+    local name=$1 response=$2
+    shift 2
+    if ! printf '%s' "$response" | python3 -c '
+import json, sys
+name, *fields = sys.argv[1:]
+try:
+    data = json.load(sys.stdin)
+    if not isinstance(data, dict) or any(type(data.get(key)) is not bool for key in fields):
+        raise ValueError("expected boolean fields " + ", ".join(fields))
+except ValueError as err:
+    sys.exit(f"ERROR: Invalid lifecycle metadata for {name}: {err}")
+flags = [key for key in fields if data[key]]
+if flags:
+    sys.exit(f"ERROR: {name} is " + ", ".join(flags))
+print(f"OK: {name}")
+' "$name" "$@"; then
+        failures=$((failures + 1))
+    fi
 }
 
 collect_github_repositories() {
@@ -58,15 +74,7 @@ check_github_repositories() {
             continue
         fi
 
-        if printf '%s' "$response" | is_true archived; then
-            echo "ERROR: GitHub dependency is archived: $repository" >&2
-            failures=$((failures + 1))
-        elif printf '%s' "$response" | is_true disabled; then
-            echo "ERROR: GitHub dependency is disabled: $repository" >&2
-            failures=$((failures + 1))
-        else
-            echo "OK: $repository"
-        fi
+        check_fields "$repository" "$response" archived disabled
     done < "$repositories_file"
 }
 
@@ -90,15 +98,7 @@ PYTHON
             continue
         fi
 
-        if printf '%s' "$response" | is_true disabled; then
-            echo "ERROR: Homebrew formula is disabled: $formula" >&2
-            failures=$((failures + 1))
-        elif printf '%s' "$response" | is_true deprecated; then
-            echo "ERROR: Homebrew formula is deprecated: $formula" >&2
-            failures=$((failures + 1))
-        else
-            echo "OK: $formula"
-        fi
+        check_fields "$formula" "$response" disabled deprecated
     done < "$TMP_ROOT/formulae"
 }
 

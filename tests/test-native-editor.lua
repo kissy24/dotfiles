@@ -37,6 +37,8 @@ local function has_item(word)
     end return false]], word)
 end
 local ok, err = xpcall(function()
+    local expected = assert(vim.uv.fs_realpath(".config/nvim/init.lua"))
+    assert(lua("return vim.uv.fs_realpath(vim.env.MYVIMRC)") == expected, "Child Neovim loaded a different checkout")
     -- Embedded headless Nvim has no UI; deliver the event that releases VeryLazy.
     lua("vim.api.nvim_exec_autocmds('UIEnter', {modeline=false})")
     wait("return require('lazy.core.config').plugins['lualine.nvim']._.loaded ~= nil",

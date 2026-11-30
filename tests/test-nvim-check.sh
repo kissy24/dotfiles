@@ -28,4 +28,9 @@ expect_failure 'expected' 'local =' --clean -i NONE
 expect_failure 'intentional command failure' \
     'vim.cmd([[throw "intentional command failure"]])' --clean -i NONE
 
+printf 'error("intentional init failure")\n' > "$TMP_ROOT/init.lua"
+expect_failure 'intentional init failure' 'assert(true)' -u "$TMP_ROOT/init.lua" -i NONE
+printf 'pcall(function() error("handled init error") end)\nvim.g.finished_init = true\n' > "$TMP_ROOT/init.lua"
+"$REPO_ROOT/scripts/run-nvim-check.sh" 'assert(vim.g.finished_init)' -u "$TMP_ROOT/init.lua" -i NONE
+
 echo "Neovim check exit-status tests passed."
