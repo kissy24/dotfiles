@@ -2,6 +2,7 @@
 set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/setup-policy-test.XXXXXX")
+TMP_ROOT=$(cd "$TMP_ROOT" && pwd)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 mkdir -p "$TMP_ROOT/bin"
 python3 "$REPO_ROOT/tests/test_bootstrap_artifacts.py"
@@ -76,36 +77,68 @@ FIXTURE_UPSTREAM="file://$TMP_ROOT/upstream" EXPECTED_REVISION="$revision" \
 
 # A rejected dependency must stop the real setup entry point before any package
 # manager or deployment is called. All files and commands below are test doubles.
-mkdir -p "$TMP_ROOT/preflight/scripts/lib"
-cp "$REPO_ROOT/setup.sh" "$TMP_ROOT/preflight/setup.sh"
-: > "$TMP_ROOT/preflight/scripts/lib/dotfiles.sh"
-cat > "$TMP_ROOT/preflight/scripts/check-dependency-cooldown.sh" <<'CHECK'
+fixture="$TMP_ROOT/preflight"
+bin="$fixture/bin"
+mkdir -p "$fixture/scripts/lib" "$fixture/packages" "$fixture/home" "$bin"
+cp "$REPO_ROOT/setup.sh" "$fixture/setup.sh"
+printf '# prerequisites\n  # optional tools\n\ncurl\ngit' > "$fixture/packages/apt.txt"
+cat > "$fixture/scripts/lib/dotfiles.sh" <<'LIB'
+deploy_dotfiles() { echo deploy >> "$CALLS"; exit 91; }
+LIB
+cat > "$fixture/scripts/check-dependency-cooldown.sh" <<'CHECK'
 #!/bin/bash
 test "${GITHUB_TOKEN:-}" = test-only-token || exit 24
-exit 23
+echo gate >> "$CALLS"
+exit "$GATE_STATUS"
 CHECK
-chmod +x "$TMP_ROOT/preflight/scripts/check-dependency-cooldown.sh"
-cat > "$TMP_ROOT/bin/brew" <<'BREW'
+chmod +x "$fixture/scripts/check-dependency-cooldown.sh"
+# Only explicitly harmless utilities are reachable. Record every package boundary.
+ln -s "$(command -v dirname)" "$bin/dirname"
+cat > "$bin/package" <<'MOCK'
 #!/bin/bash
-touch "$POLICY_TEST_DIR/package-manager-called"
-exit 1
-BREW
-status=0
-GITHUB_TOKEN=test-only-token PATH="$TMP_ROOT/bin:$PATH" POLICY_TEST_DIR="$TMP_ROOT" \
-    bash "$TMP_ROOT/preflight/setup.sh" --force > "$TMP_ROOT/preflight-output" 2>&1 || status=$?
-test "$status" -eq 23
-test ! -e "$TMP_ROOT/package-manager-called"
-
-# Successful preflight must not leave credentials in dependency child processes.
-gate=$(sed -n '/^dependency_check_token=/,/^unset dependency_check_token/p' "$REPO_ROOT/setup.sh")
-cat > "$TMP_ROOT/preflight/scripts/check-dependency-cooldown.sh" <<'CHECK'
-#!/bin/bash
-test "${GITHUB_TOKEN:-}" = test-only-token
-CHECK
-GITHUB_TOKEN=test-only-token GH_TOKEN=test-only-token \
-    bash -c 'set -euo pipefail; REPO_ROOT=$1; eval "$2"; test -z "${GITHUB_TOKEN:-}"; test -z "${GH_TOKEN:-}"' \
-    _ "$TMP_ROOT/preflight" "$gate"
-echo 'Publication preflight stops setup before changes and scopes API credentials.'
+set -eu
+name=${0##*/}
+printf '%s %s\n' "$name" "$*" >> "$CALLS"
+test -z "${GITHUB_TOKEN:-}" && test -z "${GH_TOKEN:-}" || exit 93
+case "$name" in
+    sudo) exec "$@" ;;
+    apt-get) exit 0 ;;
+    brew) test "$*" = shellenv ;;
+    python3) test "$*" = "$FIXTURE/scripts/install_bottles.py" || exit 94; exit 35 ;;
+    *) exit 95 ;;
+esac
+MOCK
+chmod +x "$bin/package"
+for name in sudo apt-get brew python3 curl bun uv git; do ln -s package "$bin/$name"; done
+cat > "$bin/uname" <<'UNAME'
+#!/bin/sh
+echo "$TEST_OS"
+UNAME
+chmod +x "$bin/uname"
+calls="$fixture/calls"
+for os in Darwin Linux; do
+    for gate in 23 0; do
+        : > "$calls"
+        status=0
+        PATH="$bin" HOME="$fixture/home" TEST_OS="$os" GATE_STATUS="$gate" CALLS="$calls" FIXTURE="$fixture" \
+            GITHUB_TOKEN=test-only-token GH_TOKEN=test-only-token "$BASH" "$fixture/setup.sh" --force \
+            > "$fixture/output" 2>&1 || status=$?
+        if [ "$gate" = 23 ]; then
+            test "$status" -eq 23
+            test "$(cat "$calls")" = gate
+        else
+            test "$status" -eq 35
+            test "$(head -1 "$calls")" = gate
+            grep -Fxq 'brew shellenv' "$calls"
+            grep -Fxq "python3 $fixture/scripts/install_bottles.py" "$calls"
+            if [ "$os" = Linux ]; then
+                grep -Fxq 'sudo apt-get update' "$calls"
+                grep -Fxq 'apt-get install -y curl git' "$calls"
+            fi
+        fi
+    done
+done
+echo 'The setup entry point rejects changes before preflight and scopes API credentials.'
 
 # Minimal Linux machines need an actionable error before the publication gate.
 mkdir "$TMP_ROOT/no-curl"

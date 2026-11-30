@@ -6,46 +6,29 @@ TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/wezterm-herdr-test.XXXXXX")
 ZSH_BIN=$(command -v zsh)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-launch_command=$(
-    awk '
-        /^local launch_command = "/ {
-            sub(/^local launch_command = "/, "")
-            sub(/"$/, "")
-            print
-            exit
-        }
-        /^local launch_command =[[:space:]]*$/ {
-            if (getline > 0 && $0 ~ /^[[:space:]]*".*"$/) {
-                sub(/^[[:space:]]*"/, "")
-                sub(/"$/, "")
-                print
-            }
-            exit
-        }
-    ' "$REPO_ROOT/.config/wezterm/wezterm.lua" |
-        sed 's/\\\\/\\/g'
-)
-test -n "$launch_command"
-
-marker="$TMP_ROOT/fallback"
-test "${launch_command%exec zsh -l}" != "$launch_command"
-test_launch_command="${launch_command%exec zsh -l}: > \"\${HERDR_TEST_FALLBACK_MARKER}\""
-IFS= read -r -d '' test_harness <<'EOF' || true
-herdr() { return "$HERDR_TEST_STATUS"; }
-eval "$HERDR_TEST_LAUNCH_COMMAND"
-EOF
-
-HERDR_TEST_LAUNCH_COMMAND="$test_launch_command" \
-    HERDR_TEST_STATUS=0 \
-    HERDR_TEST_FALLBACK_MARKER="$marker" \
-    "$ZSH_BIN" -fc "$test_harness"
-test ! -e "$marker"
-
-HERDR_TEST_LAUNCH_COMMAND="$test_launch_command" \
-    HERDR_TEST_STATUS=1 \
-    HERDR_TEST_FALLBACK_MARKER="$marker" \
-    "$ZSH_BIN" -fc "$test_harness" 2>"$TMP_ROOT/stderr"
-test -e "$marker"
-grep -Fq "hrrでセッションを再起動できます" "$TMP_ROOT/stderr"
-
-echo "WezTerm Herdr fallback tests passed."
+nvim --headless -u NONE -i NONE -l "$REPO_ROOT/tests/test-wezterm-default-prog.lua" \
+    "$REPO_ROOT/.config/wezterm/wezterm.lua" "$TMP_ROOT"
+mkdir "$TMP_ROOT/bin"
+cat > "$TMP_ROOT/bin/zsh" <<'SH'
+#!/bin/sh
+test "$*" = -l || exit 1
+echo fallback >> "$MARKER"
+SH
+cat > "$TMP_ROOT/bin/herdr" <<'SH'
+#!/bin/sh
+echo herdr >> "$MARKER"
+exit "$HERDR_TEST_STATUS"
+SH
+chmod +x "$TMP_ROOT/bin/"{herdr,zsh}
+export MARKER="$TMP_ROOT/calls"
+for platform in windows darwin; do
+    command=$(cat "$TMP_ROOT/$platform")
+    : > "$MARKER"
+    PATH="$TMP_ROOT/bin" HERDR_TEST_STATUS=0 "$ZSH_BIN" -dfc "$command"
+    test "$(cat "$MARKER")" = herdr
+    : > "$MARKER"
+    PATH="$TMP_ROOT/bin" HERDR_TEST_STATUS=1 "$ZSH_BIN" -dfc "$command" 2>"$TMP_ROOT/stderr"
+    test "$(cat "$MARKER")" = "$(printf 'herdr\nfallback')"
+    grep -Fq 'hrrでセッションを再起動できます' "$TMP_ROOT/stderr"
+done
+echo "WezTerm default programs and Herdr fallback tests passed."

@@ -3,8 +3,13 @@ set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/secret-history-test.XXXXXX")
 trap 'rm -rf "$TMP_ROOT"' EXIT
+# shellcheck source=tests/clear-git-env.sh
+source "$(dirname "$0")/clear-git-env.sh"
+
 cp "$REPO_ROOT/.pre-commit-config.yaml" "$TMP_ROOT/.pre-commit-config.yaml"
-git -C "$TMP_ROOT" init -q
+git --git-dir="$TMP_ROOT/.git" --work-tree="$TMP_ROOT" init -q
+test "$(git -C "$TMP_ROOT" rev-parse --absolute-git-dir)" -ef "$TMP_ROOT/.git"
+test "$(git -C "$TMP_ROOT" rev-parse --show-toplevel)" -ef "$TMP_ROOT"
 git -C "$TMP_ROOT" config user.name 'Secret Scan Test'
 git -C "$TMP_ROOT" config user.email test@example.invalid
 git -C "$TMP_ROOT" config core.hooksPath /dev/null

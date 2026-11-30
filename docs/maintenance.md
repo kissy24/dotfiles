@@ -43,7 +43,7 @@ Neovimプラグインの更新は隔離した環境で `:Lazy update` を実行�
 pre-commit run --all-files
 ```
 
-引数なしの `./tests/smoke-test.sh` で両段階を実行できます。CIは使い捨てのmacOS・Ubuntu runnerで完全セットアップを行い、設定の保持・復元、CLIの動作、ヘッドレスNeovimとLSPを検証します。Herdrの対話UI、Windows版WezTermの起動、GUI表示、GitHub認証は手動確認の対象です。[スモークテスト](../tests/smoke-test.sh)・[検証ワークフロー](../.github/workflows/validate.yml)
+引数なしの `./tests/smoke-test.sh` で両段階を実行できます。導入後のNeovim検査は作業中のcheckoutの設定を子プロセスにも読み込ませます。CIは使い捨てのmacOS・Ubuntu runnerで同じ完全セットアップを連続実行し、リンク・バックアップ・hook・プラグイン・LSPの状態が一致することに加えて、設定の保持・復元、CLIの動作、ヘッドレスNeovimとLSPを検証します。Herdrの対話UI、Windows版WezTermの起動、GUI表示、GitHub認証は手動確認の対象です。[スモークテスト](../tests/smoke-test.sh)・[検証ワークフロー](../.github/workflows/validate.yml)
 
 Betterleaksはコミット時にステージ済みの変更、CIでは作業ツリーとGit履歴も走査します。ローカルで履歴を確認するには `pre-commit run betterleaks-history --hook-stage manual --all-files` を使います。
 

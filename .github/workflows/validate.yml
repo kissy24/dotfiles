@@ -117,6 +117,11 @@ jobs:
           ./setup.sh --force
           git diff --exit-code -- .config/nvim/lazy-lock.json
           cmp .config/nvim/lazy-lock.json "$HOME/.config/nvim/lazy-lock.json"
+          python3 tests/setup_state.py > "$RUNNER_TEMP/setup-first.json"
+          ./setup.sh --force
+          python3 tests/setup_state.py > "$RUNNER_TEMP/setup-second.json"
+          diff -u "$RUNNER_TEMP/setup-first.json" "$RUNNER_TEMP/setup-second.json"
+          git diff --exit-code -- .config/nvim/lazy-lock.json
           # Direct links must reflect checkout changes without another deployment.
           cp .zshrc "$RUNNER_TEMP/original-zshrc"
           printf '\n# direct link check\n' >> .zshrc

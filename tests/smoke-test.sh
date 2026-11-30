@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# shellcheck source=tests/clear-git-env.sh
+source "$(dirname "$0")/clear-git-env.sh"
+
 case "$#:${1-}" in
     0:|1:--before-setup)
         echo "Checking configuration deployment, setup policy, and dependency cooldown..."
@@ -11,6 +14,7 @@ case "$#:${1-}" in
         ./tests/test-config-deployment.sh
         PYTHONDONTWRITEBYTECODE=1 python3 tests/test_config_parent_links.py
         ./tests/test-setup-policy.sh
+        ./tests/test-dependency-eol.sh
         ./tests/test-dependency-cooldown.sh
         if [ "$#" -eq 1 ]; then exit 0; fi
         ;;
@@ -35,6 +39,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Select this worktree for every configured Neovim, including RPC children.
+repo_root=$PWD
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+mkdir -p "$TMP_ROOT/config" "$TMP_ROOT/data/nvim"
+ln -s "$repo_root/.config/nvim" "$TMP_ROOT/config/nvim"
+cp -R "$data_home/${NVIM_APPNAME:-nvim}/lazy" "$TMP_ROOT/data/nvim/lazy"
+ln -s "$data_home/dotfiles-lsp" "$TMP_ROOT/data/dotfiles-lsp"
+cp .config/nvim/lazy-lock.json "$TMP_ROOT/lazy-lock.json"
+review_nvim() {
+    NVIM_APPNAME=nvim XDG_CONFIG_HOME="$TMP_ROOT/config" XDG_DATA_HOME="$TMP_ROOT/data" \
+        XDG_STATE_HOME="$TMP_ROOT/nvim-state" XDG_CACHE_HOME="$TMP_ROOT/nvim-cache" \
+        DOTFILES_LAZY_WORK_LOCK="$TMP_ROOT/lazy-lock.json" \
+        DOTFILES_EXPECTED_LOCK="$repo_root/.config/nvim/lazy-lock.json" \
+        DOTFILES_TEST_INIT="$repo_root/.config/nvim/init.lua" "$@"
+}
+mkdir -p "$TMP_ROOT/unrelated/nvim"
+printf 'error("unexpected user configuration")\n' > "$TMP_ROOT/unrelated/nvim/init.lua"
+XDG_CONFIG_HOME="$TMP_ROOT/unrelated" review_nvim ./scripts/run-nvim-check.sh '
+    local expected = assert(vim.uv.fs_realpath(vim.env.DOTFILES_TEST_INIT))
+    assert(vim.uv.fs_realpath(vim.env.MYVIMRC) == expected, "Neovim loaded a different checkout")
+'
+
 python3 tests/test_bootstrap_wheels.py
 python3 tests/test_mixed_plugin_restore.py
 PYTHONDONTWRITEBYTECODE=1 python3 tests/test_uninstall_packages.py UninstallTests.test_real_hooks_from_other_repo
@@ -43,16 +69,16 @@ echo "Checking Neovim failure propagation..."
 ./tests/test-nvim-check.sh
 
 echo "Checking locked Neovim plugin revisions..."
-./scripts/run-nvim-check.sh 'dofile("scripts/verify-nvim-lock.lua")'
+review_nvim ./scripts/run-nvim-check.sh 'dofile("scripts/verify-nvim-lock.lua")'
 
 echo "Checking Neovim plugin initialization..."
-./scripts/run-nvim-check.sh 'dofile("tests/test-nvim-plugin-init.lua")'
+review_nvim ./scripts/run-nvim-check.sh 'dofile("tests/test-nvim-plugin-init.lua")'
 
 echo "Checking Telescope search, previews, and keymaps..."
-nvim --headless -u NONE -i NONE -l tests/test-telescope.lua
+review_nvim nvim --headless -u NONE -i NONE -l tests/test-telescope.lua
 
 echo "Checking native completion, LSP progress, and Gitsigns blame..."
-nvim --headless -u NONE -i NONE -l tests/test-native-editor.lua
+review_nvim nvim --headless -u NONE -i NONE -l tests/test-native-editor.lua
 
 echo "Checking CLI startup..."
 git --version >/dev/null
@@ -112,7 +138,7 @@ editor_popup=$(bun -e '
 ')
 (
     cd "$TMP_ROOT/project"
-    sh -c "$editor_popup \"\$@\"" _ --headless -i NONE \
+    review_nvim sh -c "$editor_popup \"\$@\"" _ --headless -i NONE \
         -c 'if &filetype !=# "oil" || bufname() !=# "oil://" . getcwd() . "/" | cquit 1 | endif' -c qa
 )
 HERDR_CONFIG_PATH="$HERDR_TEST_CONFIG" \
@@ -171,10 +197,24 @@ mkdir -p "$TMP_ROOT/typescript"
 printf '{"private":true}\n' > "$TMP_ROOT/typescript/package.json"
 for ext in js jsx ts tsx; do
     touch "$TMP_ROOT/typescript/smoke.$ext"
-    ./scripts/run-nvim-check.sh '
+    review_nvim ./scripts/run-nvim-check.sh '
         assert(not vim.lsp.is_enabled("ts_ls"), "ts_ls was enabled")
         assert(#vim.lsp.get_clients({ name = "ts_ls" }) == 0, "ts_ls started")
     ' "$TMP_ROOT/typescript/smoke.$ext"
+done
+
+echo "Checking LuaLS, Marksman, and gopls in real project buffers..."
+native_project="$TMP_ROOT/native-project"
+mkdir -p "$native_project"
+git -C "$native_project" init -q
+printf '{}\n' > "$native_project/.luarc.json"
+printf 'function hello() return "hello" end\n' > "$native_project/smoke.lua"
+printf '# Smoke heading\n' > "$native_project/smoke.md"
+printf 'module example.test/smoke\n\ngo 1.22\n' > "$native_project/go.mod"
+printf 'package smoke\nfunc Hello() string { return "hello" }\n' > "$native_project/smoke.go"
+for spec in lua_ls:lua marksman:md gopls:go; do
+    DOTFILES_TEST_PROJECT="$native_project" DOTFILES_TEST_LSP="${spec%%:*}" \
+        review_nvim ./scripts/run-nvim-check.sh 'dofile("tests/test-native-lsp.lua")' "$native_project/smoke.${spec##*:}"
 done
 
 echo "Checking Python, HTML, CSS, and JSON language servers through Bun..."
@@ -191,7 +231,7 @@ for spec in pyright:py html:html cssls:css jsonls:json; do
     (
         repo_root=$PWD
         cd "$TMP_ROOT/bun-lsp"
-        DOTFILES_TEST_LSP="${spec%%:*}" DOTFILES_TEST_ROOT="$repo_root" "$repo_root/scripts/run-nvim-check.sh" \
+        DOTFILES_TEST_LSP="${spec%%:*}" DOTFILES_TEST_ROOT="$repo_root" review_nvim "$repo_root/scripts/run-nvim-check.sh" \
             'dofile(vim.env.DOTFILES_TEST_ROOT .. "/tests/test-bun-lsp.lua")' "smoke.${spec##*:}"
     )
 done
@@ -199,12 +239,12 @@ done
 echo "Checking Neovim Markdown rendering with bundled parsers..."
 mkdir -p "$TMP_ROOT/markdown"
 cp tests/fixtures/markdown.md "$TMP_ROOT/markdown/smoke.md"
-./scripts/run-nvim-check.sh 'dofile("tests/test-markdown-render.lua")' "$TMP_ROOT/markdown/smoke.md"
+review_nvim ./scripts/run-nvim-check.sh 'dofile("tests/test-markdown-render.lua")' "$TMP_ROOT/markdown/smoke.md"
 
 echo "Checking the Oil floating explorer and file navigation..."
 mkdir -p "$TMP_ROOT/oil/child"
 printf 'Oil float test\n' > "$TMP_ROOT/oil/child/file with spaces.txt"
-DOTFILES_OIL_TEST_DIR="$TMP_ROOT/oil" ./scripts/run-nvim-check.sh \
+DOTFILES_OIL_TEST_DIR="$TMP_ROOT/oil" review_nvim ./scripts/run-nvim-check.sh \
     'dofile("tests/test-oil-float.lua")'
 
 echo "All smoke tests passed."

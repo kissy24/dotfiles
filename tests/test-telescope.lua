@@ -57,6 +57,8 @@ local function close()
 end
 
 local ok, err = xpcall(function()
+    local expected = assert(vim.uv.fs_realpath(".config/nvim/init.lua"))
+    assert(lua("return vim.uv.fs_realpath(vim.env.MYVIMRC)") == expected, "Child Neovim loaded a different checkout")
     lua("vim.o.columns = 160; vim.o.lines = 45; vim.cmd.cd(...)", project)
     assert(lua([[return not require('lazy.core.config').plugins['telescope.nvim']._.loaded]]))
     lua([[function _G.test_picker()

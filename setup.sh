@@ -70,7 +70,12 @@ VERIFY
 
 install_homebrew_on_ubuntu() {
     echo "Installing Ubuntu prerequisites for Homebrew..."
-    mapfile -t apt_packages < <(sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' "$REPO_ROOT/packages/apt.txt")
+    local package
+    local -a apt_packages=()
+    while IFS= read -r package || [ -n "$package" ]; do
+        [[ $package =~ ^[[:space:]]*$ || $package =~ ^[[:space:]]*'#' ]] && continue
+        apt_packages+=("$package")
+    done < "$REPO_ROOT/packages/apt.txt"
     sudo apt-get update
     sudo apt-get install -y "${apt_packages[@]}"
 
