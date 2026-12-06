@@ -1,6 +1,6 @@
 {
-  "homebrew_install_commit": "85d1a3fc80d8a63932f632aca8f787de11d14a64",
-  "homebrew_install_sha256": "5f333bbe53bc490e51e7ccb1df8779b3dd6ee73a1a7379efda216edb08ccb148",
+  "homebrew_install_commit": "1ab2a262b99a9ad41ad610719358647902ede66a",
+  "homebrew_install_sha256": "1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b",
   "pre_commit_version": "4.7.0",
   "homebrew_version": "7.0.12",
   "homebrew_commit": "bf464f57275cae0be106b43d190c98564ac59b0e",

@@ -1,5 +1,5 @@
 return {
-    "williamboman/mason-lspconfig.nvim",
+    "mason-org/mason-lspconfig.nvim",
     dependencies = {
         "williamboman/mason.nvim",
         "neovim/nvim-lspconfig", -- Configure capabilities and servers before automatic enablement.
