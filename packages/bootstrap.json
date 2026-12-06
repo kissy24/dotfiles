@@ -2,8 +2,8 @@
   "homebrew_install_commit": "85d1a3fc80d8a63932f632aca8f787de11d14a64",
   "homebrew_install_sha256": "5f333bbe53bc490e51e7ccb1df8779b3dd6ee73a1a7379efda216edb08ccb148",
   "pre_commit_version": "4.7.0",
-  "homebrew_version": "7.0.12",
-  "homebrew_commit": "bf464f57275cae0be106b43d190c98564ac59b0e",
+  "homebrew_version": "7.0.17",
+  "homebrew_commit": "f0d978b35cf8803c7f3ac877e051949767470cd1",
   "openssl_source": {
     "repository": "openssl/openssl",
     "tag": "openssl-3.5.9",
@@ -16,9 +16,9 @@
     }
   },
   "homebrew_portable_ruby": {
-    "version": "4.0.9",
-    "digest": "58021844487b93d5b6ea06a97538f66bf6d7321a18fccb410b26f936b9e4a0bd",
-    "id": 1433286544,
-    "published_at": "2026-10-23T08:01:14Z"
+    "version": "4.0.10",
+    "digest": "13e36a064d263e9e51c175055d939e39478c124fd80fa4fc97776423d0564b65",
+    "id": 1593680209,
+    "published_at": "2026-11-19T00:54:16Z"
   }
 }

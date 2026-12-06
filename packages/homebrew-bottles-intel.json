@@ -5,6 +5,12 @@
     "id": 1155890238,
     "published_at": "2026-08-21T04:40:16Z"
   },
+  "dbus": {
+    "version": "1.16.2_1",
+    "digest": "dec0032449feaeb65cc5df5824b209c6341154e5b70dec7786c803e1130a2be3",
+    "id": 1236266539,
+    "published_at": "2026-09-11T08:05:21Z"
+  },
   "expat": {
     "version": "2.8.3",
     "digest": "ac82c30049fcf31c57b3e1d4fe6439a8cb4891c8f2d4064bddd5be2e886c2d88",
@@ -65,6 +71,12 @@
     "id": 1127214073,
     "published_at": "2026-08-13T00:22:55Z"
   },
+  "libffi": {
+    "version": "3.8.0",
+    "digest": "6c02a92b7b9abe0ce86c7dd05f4fb2aab3c6ba0c08d392763089318388893007",
+    "id": 1231261343,
+    "published_at": "2026-09-10T06:23:16Z"
+  },
   "libgit2": {
     "version": "1.9.7",
     "digest": "cebd35c8930c906ba2b81f3cd03681511a2a791c976735a923746fe3e5bc7f59",
@@ -88,6 +100,12 @@
     "digest": "692545212ccd8a8c284b2076c1392c40305e2af4d4131d60d83887a575793a82",
     "id": 1232423316,
     "published_at": "2026-09-10T11:24:26Z"
+  },
+  "llhttp": {
+    "version": "9.4.3",
+    "digest": "d16f5b60760ac1f9bc59e1ce121aa6e1006b999d2789806077e9d43d11b0b6d6",
+    "id": 1231329954,
+    "published_at": "2026-09-10T06:46:54Z"
   },
   "luajit": {
     "version": "2.1.1787165859",
@@ -131,6 +149,12 @@
     "id": 1231252045,
     "published_at": "2026-09-10T06:19:47Z"
   },
+  "ripgrep": {
+    "version": "15.2.0-1",
+    "digest": "8a72d88f28fc49ec0f1d167daeddd926bd08dbdffb07702ac3aa593437566974",
+    "id": 1235015450,
+    "published_at": "2026-09-10T22:36:37Z"
+  },
   "sheldon": {
     "version": "0.8.5",
     "digest": "c4cb4314dd510e2c78b7513c47a3b6b270a930571ae790eb95e6cada9d384378",
@@ -172,5 +196,11 @@
     "digest": "968a0b03c9bb1f1d09f39f089a7a0a4dcb79177261b002140a861231a8788280",
     "id": 1231243243,
     "published_at": "2026-09-10T06:16:39Z"
+  },
+  "zstd": {
+    "version": "1.5.7_1",
+    "digest": "690fa2169706f8a75602ee52ad84cccb36285abc07ac3e68e71fedd8c0cf314f",
+    "id": 1231486222,
+    "published_at": "2026-09-10T07:32:42Z"
   }
 }
