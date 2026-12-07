@@ -28,7 +28,7 @@ repos:
         stages: [commit-msg]
         args: []
   - repo: https://github.com/betterleaks/betterleaks
-    rev: 28f08b4c8c4420a601f67ee9887c201697ff4568  # v1.6.1
+    rev: 39d5bdcf34db54e944facac5cf6e8b03db5e2b99  # v1.10.1
     hooks:
       - id: betterleaks
       - id: betterleaks

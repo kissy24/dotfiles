@@ -12,10 +12,10 @@
     "published_at": "2026-10-22T01:29:21Z"
   },
   "bun": {
-    "version": "1.4.4_1",
-    "digest": "a29b6d0cb0bdab50eecf137e2923e9745f1d90f82a6b089c440c785cd71cfa6a",
-    "id": 1441637924,
-    "published_at": "2026-10-25T02:31:47Z"
+    "version": "1.4.5",
+    "digest": "b54ecf130921ac0e6a1de956855740d2ba0e5cf2a17a33a3c30e86be338b2420",
+    "id": 1600688214,
+    "published_at": "2026-11-19T22:51:33Z"
   },
   "bzip2": {
     "version": "1.0.8-2",
@@ -24,10 +24,10 @@
     "published_at": "2026-09-10T07:45:06Z"
   },
   "ca-certificates": {
-    "version": "2026-10-20",
-    "digest": "eef300d56bc7d8621f1cc3f36152f02a05ac66f93a06348c086f66b21ac1fc7a",
-    "id": 1416075546,
-    "published_at": "2026-10-20T14:38:08Z"
+    "version": "2026-11-05",
+    "digest": "0d9bed8093966a8372a95f5d487db851d9a3fe36be88e957cb9ffe3d6fcb8f51",
+    "id": 1506229835,
+    "published_at": "2026-11-05T06:51:44Z"
   },
   "curl": {
     "version": "8.23.0",
@@ -42,22 +42,22 @@
     "published_at": "2026-10-08T08:35:13Z"
   },
   "dbus": {
-    "version": "1.16.2_1",
-    "digest": "dec0032449feaeb65cc5df5824b209c6341154e5b70dec7786c803e1130a2be3",
-    "id": 1236266539,
-    "published_at": "2026-09-11T08:05:21Z"
+    "version": "1.16.4",
+    "digest": "a15b9d41eb417a682008ee61f0436c25864aa0e4f305dce6d5c450f297d88550",
+    "id": 1554215482,
+    "published_at": "2026-11-13T00:55:04Z"
   },
   "expat": {
-    "version": "2.9.0",
-    "digest": "83d6346476efc9c7b01cc4b65a3deaf4813ea2e60feab155c37fcb4cf9e55b24",
-    "id": 1341191363,
-    "published_at": "2026-10-05T22:38:16Z"
+    "version": "2.11.0",
+    "digest": "ca6a50360c0b3154394bce7022c0ba3addb383a8b3629d61ab9f348ef820b3e8",
+    "id": 1629018057,
+    "published_at": "2026-11-24T16:48:57Z"
   },
   "fzf": {
-    "version": "0.74.5",
-    "digest": "92dec4ec9834bb9a0d63b726c8407d969fe0c1b4fdd82aa030ddcfbcae01c1bc",
-    "id": 1368103520,
-    "published_at": "2026-10-11T06:31:40Z"
+    "version": "0.75.0",
+    "digest": "974e3bcba9f712f989f05f4ad2292794e6614b8e49a13b30be2da90a396baea1",
+    "id": 1520655215,
+    "published_at": "2026-11-07T15:43:23Z"
   },
   "gettext": {
     "version": "1.0-2",
@@ -66,22 +66,22 @@
     "published_at": "2026-09-20T14:48:13Z"
   },
   "gh": {
-    "version": "2.103.3",
-    "digest": "322de87daa2d5a18c5e3881cf55af47f3a2fff752d02be625aba0ca977f9754a",
-    "id": 1450592969,
-    "published_at": "2026-10-26T21:09:10Z"
+    "version": "2.106.0",
+    "digest": "438a59258125ab9b576caf90bd171051ddaa47e8302d8a9975008796e9677e43",
+    "id": 1638789579,
+    "published_at": "2026-11-26T01:06:25Z"
   },
   "git": {
-    "version": "2.56.0_2",
-    "digest": "31c27b0d99c4ee6f1393574ba18b5f6546b773f8165cccdfd5c55cbbfbdb2aaf",
-    "id": 1462543282,
-    "published_at": "2026-10-28T17:28:20Z"
+    "version": "2.56.1-1",
+    "digest": "9cf42fee36999d5168d150749bf5b86438f22b16655f6e61bd259cf04cd09776",
+    "id": 1544000582,
+    "published_at": "2026-11-11T15:15:28Z"
   },
   "go": {
-    "version": "1.27.3",
-    "digest": "3be04b2f90e287660a83e6ef11eba1d06bdca8ef33156725a6277e8e79d242b1",
-    "id": 1413265086,
-    "published_at": "2026-10-20T04:57:09Z"
+    "version": "1.27.4",
+    "digest": "9aad8e88f65e8252d539e488e3e3fe63eb01cd9956c4ceb1c1b82c41fbb9d927",
+    "id": 1538246033,
+    "published_at": "2026-11-10T19:01:52Z"
   },
   "gopls": {
     "version": "0.24.0",
@@ -114,16 +114,16 @@
     "published_at": "2025-03-21T03:35:44Z"
   },
   "krb5": {
-    "version": "1.22.2_2",
-    "digest": "d848b80b199fb97bfe660066cc1a87fe4736bec11489bb2e3f2e2c5c1490aa0e",
-    "id": 1354776198,
-    "published_at": "2026-10-08T08:35:29Z"
+    "version": "1.22.3",
+    "digest": "43075ebe16adcaee6039fc7d0eb79c1f66ce089acc2edaa5f2d66e59a63e83ad",
+    "id": 1542556549,
+    "published_at": "2026-11-11T11:22:33Z"
   },
   "lazygit": {
-    "version": "0.66.2",
-    "digest": "83717a0a5b6baade11c9720ec0fc36c76a9b6d49a9d02b9363417f14f89b1f55",
-    "id": 1396411619,
-    "published_at": "2026-10-16T10:08:37Z"
+    "version": "0.66.3",
+    "digest": "76baa60c6ff5ad743912cd5ab28dc4477bff289510995a2314187d682bb1d4a9",
+    "id": 1522501886,
+    "published_at": "2026-11-08T02:58:55Z"
   },
   "libedit": {
     "version": "20260512-3.1",
@@ -132,10 +132,10 @@
     "published_at": "2026-09-10T10:13:59Z"
   },
   "libffi": {
-    "version": "3.8.0",
-    "digest": "6c02a92b7b9abe0ce86c7dd05f4fb2aab3c6ba0c08d392763089318388893007",
-    "id": 1231261343,
-    "published_at": "2026-09-10T06:23:16Z"
+    "version": "3.8.2",
+    "digest": "7fb193ab2f492b34066b1b6b782ca49e91749ca91e93308b08ab48b010019bd4",
+    "id": 1640388471,
+    "published_at": "2026-11-26T08:47:09Z"
   },
   "libgit2": {
     "version": "1.9.7_2",
@@ -150,22 +150,22 @@
     "published_at": "2026-09-10T09:35:03Z"
   },
   "libnghttp2": {
-    "version": "1.70.0-1",
-    "digest": "f2a8d7db5893e3a01c464e36396dfecfd60b41d4935bc59de8f10d8e05a32937",
-    "id": 1271235995,
-    "published_at": "2026-09-20T13:33:43Z"
+    "version": "1.71.0",
+    "digest": "cd894e70d512e1982485cab4bffe367a9b881c3bd44e65a80082177e699e8894",
+    "id": 1490004054,
+    "published_at": "2026-11-02T19:19:46Z"
   },
   "libnghttp3": {
-    "version": "1.18.0-1",
-    "digest": "c0cf870e88c46ff9f9777334ab6f70e98b502d1b7ab8e556e147c64afbd5c3cb",
-    "id": 1274158114,
-    "published_at": "2026-09-21T11:11:58Z"
+    "version": "1.19.0",
+    "digest": "f2c5bd98c2d0284d45d947b5c14aa4b778b80df191c32f1261a125003ee18cbb",
+    "id": 1490196248,
+    "published_at": "2026-11-02T19:59:18Z"
   },
   "libngtcp2": {
-    "version": "1.25.0_1",
-    "digest": "1a8efad2e64cfc681f1910a94b7189248931343eac37e54c088ac9af178268be",
-    "id": 1354777347,
-    "published_at": "2026-10-08T08:35:44Z"
+    "version": "1.26.0",
+    "digest": "7dd15b85cc4719e6b9581c67e875dbee16caf7d3ee0a71dac42284ac17db4b24",
+    "id": 1501466034,
+    "published_at": "2026-11-04T13:31:49Z"
   },
   "libpsl": {
     "version": "0.23.3",
@@ -204,10 +204,10 @@
     "published_at": "2026-09-10T07:55:29Z"
   },
   "llhttp": {
-    "version": "9.4.3",
-    "digest": "d16f5b60760ac1f9bc59e1ce121aa6e1006b999d2789806077e9d43d11b0b6d6",
-    "id": 1231329954,
-    "published_at": "2026-09-10T06:46:54Z"
+    "version": "9.4.4",
+    "digest": "1020f34c3ac9062ae4b5b80e29a82b755f8be6396c18c932534b33f7450a404f",
+    "id": 1560552213,
+    "published_at": "2026-11-13T21:38:57Z"
   },
   "lpeg": {
     "version": "1.1.0_2",
@@ -216,10 +216,10 @@
     "published_at": "2026-09-10T08:50:11Z"
   },
   "luajit": {
-    "version": "2.1.1792588164",
-    "digest": "9aba82887478f7464496504c0f89f6792545dc6dcbbb63ed0aaf13a7bf16eaa4",
-    "id": 1431771064,
-    "published_at": "2026-10-23T00:04:52Z"
+    "version": "2.1.1795877850",
+    "digest": "36cf0b55ef63b1d4aa71bb22665f14f0a448c9fb20732e472f492e10ebb9cf01",
+    "id": 1654868366,
+    "published_at": "2026-11-28T17:43:02Z"
   },
   "luv": {
     "version": "1.53.0-1",
@@ -228,10 +228,10 @@
     "published_at": "2026-10-30T00:02:23Z"
   },
   "lz4": {
-    "version": "1.10.0-3",
-    "digest": "b09e2a998730bfa805e1f648448e12b1a7a7a66650cdb61c9c8000c2054285ed",
-    "id": 1263286801,
-    "published_at": "2026-09-17T23:01:11Z"
+    "version": "1.11.1",
+    "digest": "160e9cec1407f6f3331e0c05b5388c09c660ecad808c397128e921061331af34",
+    "id": 1535392480,
+    "published_at": "2026-11-10T11:33:48Z"
   },
   "mpdecimal": {
     "version": "4.0.1-1",
@@ -288,10 +288,10 @@
     "published_at": "2026-09-15T15:53:38Z"
   },
   "ripgrep": {
-    "version": "15.2.0-1",
-    "digest": "8a72d88f28fc49ec0f1d167daeddd926bd08dbdffb07702ac3aa593437566974",
-    "id": 1235015450,
-    "published_at": "2026-09-10T22:36:37Z"
+    "version": "16.0.0",
+    "digest": "9821a1856c58b7883c49081519e78f21008e656095e986bc478caa050515cf99",
+    "id": 1616441964,
+    "published_at": "2026-11-23T00:23:24Z"
   },
   "sheldon": {
     "version": "0.8.5_1",
@@ -306,10 +306,10 @@
     "published_at": "2026-10-18T01:08:29Z"
   },
   "tree-sitter": {
-    "version": "0.27.1",
-    "digest": "e915ba514ffd8c294420980bd0bfdaea912b21a6721e5365143fc23109da2d58",
-    "id": 1357949188,
-    "published_at": "2026-10-08T19:14:08Z"
+    "version": "0.27.2",
+    "digest": "4318d967e30d562f54c7884a7bc9671e59e29e62b6bfedc31ad913b3d7cebc15",
+    "id": 1520054495,
+    "published_at": "2026-11-07T12:08:35Z"
   },
   "unibilium": {
     "version": "2.1.4",
@@ -330,10 +330,10 @@
     "published_at": "2026-09-21T13:37:24Z"
   },
   "uv": {
-    "version": "0.13.6",
-    "digest": "96a1b64562fc89773e6c9b921b38553eb370e7d9dfe452231db36154515d23a9",
-    "id": 1451916761,
-    "published_at": "2026-10-27T03:40:17Z"
+    "version": "0.13.10",
+    "digest": "97e0b554ac710223ccbbf92c4df392969f6faac05a7407a7d80be784ae9631b1",
+    "id": 1632213568,
+    "published_at": "2026-11-25T03:59:55Z"
   },
   "xz": {
     "version": "5.8.4",
@@ -354,9 +354,9 @@
     "published_at": "2026-09-11T18:58:35Z"
   },
   "zstd": {
-    "version": "1.5.7_1",
-    "digest": "690fa2169706f8a75602ee52ad84cccb36285abc07ac3e68e71fedd8c0cf314f",
-    "id": 1231486222,
-    "published_at": "2026-09-10T07:32:42Z"
+    "version": "1.6.0",
+    "digest": "906c8306968cf73983cabf73b3f19d4da11cfd556abadee81392130a882c3eb8",
+    "id": 1631510162,
+    "published_at": "2026-11-25T00:43:14Z"
   }
 }
