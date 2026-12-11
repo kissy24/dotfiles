@@ -1,0 +1,106 @@
+# Rio settings ported from .config/wezterm/wezterm.lua.
+# The gradient background and process-name window title have no direct equivalent.
+
+[shell]
+program = "zsh"
+args = [
+  "-lic",
+  '''if command -v herdr >/dev/null 2>&1; then herdr && exit; printf '\nHerdrの起動に失敗しました。作業を保存後、hrrでセッションを再起動できます。\n' >&2; fi; exec zsh -l''',
+]
+
+[fonts]
+family = "HackGen Console NF"
+# Rio has one shared font size; this matches the primary macOS setting.
+size = 14.5
+
+[colors]
+background = "#181825"
+foreground = "#cdd6f4"
+cursor = "#f5e0dc"
+selection-background = "#585b70"
+selection-foreground = "#cdd6f4"
+black = "#45475a"
+red = "#f38ba8"
+green = "#a6e3a1"
+yellow = "#f9e2af"
+blue = "#89b4fa"
+magenta = "#f5c2e7"
+cyan = "#94e2d5"
+white = "#bac2de"
+light-black = "#585b70"
+light-red = "#f38ba8"
+light-green = "#a6e3a1"
+light-yellow = "#f9e2af"
+light-blue = "#89b4fa"
+light-magenta = "#f5c2e7"
+light-cyan = "#94e2d5"
+light-white = "#a6adc8"
+
+[window]
+columns = 175
+rows = 54
+opacity = 0.9
+blur = true
+
+[cursor]
+shape = "beam"
+blinking = true
+blinking-interval = 500
+
+[keyboard]
+ime-cursor-positioning = true
+
+[bell]
+audio = false
+visual = false
+
+[navigation]
+mode = "Plain"
+hide-if-single = true
+
+[renderer]
+# Closest available frame cap; this is broader than WezTerm's animation_fps.
+target-fps = 60
+
+[bindings]
+# Forward Herdr's Ctrl+B prefix and its following key to the shell.
+keys = [
+  { key = "c", with = "control", action = "Copy" },
+  { key = "v", with = "control", action = "Paste" },
+  { key = "t", with = "super", esc = "\u0002c" },
+  { key = "t", with = "super | shift", esc = "\u0002N" },
+  { key = "w", with = "super", esc = "\u0002X" },
+  { key = "[", with = "super | shift", esc = "\u0002p" },
+  { key = "]", with = "super | shift", esc = "\u0002n" },
+  { key = "t", with = "control | shift", esc = "\u0002c" },
+  { key = "n", with = "control | shift", esc = "\u0002N" },
+  { key = "w", with = "control | shift", esc = "\u0002X" },
+  { key = "tab", with = "control", esc = "\u0002n" },
+  { key = "tab", with = "control | shift", esc = "\u0002p" },
+  { key = "1", with = "super", esc = "\u00021" },
+  { key = "2", with = "super", esc = "\u00022" },
+  { key = "3", with = "super", esc = "\u00023" },
+  { key = "4", with = "super", esc = "\u00024" },
+  { key = "5", with = "super", esc = "\u00025" },
+  { key = "6", with = "super", esc = "\u00026" },
+  { key = "7", with = "super", esc = "\u00027" },
+  { key = "8", with = "super", esc = "\u00028" },
+  { key = "9", with = "super", esc = "\u00029" },
+]
+
+[platform]
+# Closest match for WezTerm's titlebar-less, resizable macOS window.
+macos.window.decorations = "Buttonless"
+
+[platform.windows.shell]
+program = "wsl.exe"
+args = [
+  "--distribution",
+  "Ubuntu-24.04",
+  "--cd",
+  "~",
+  "--exec",
+  "zsh",
+  "-lic",
+  '''if command -v herdr >/dev/null 2>&1; then herdr && exit; printf '\nHerdrの起動に失敗しました。作業を保存後、hrrでセッションを再起動できます。\n' >&2; fi; exec zsh -l''',
+]
