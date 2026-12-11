@@ -46,6 +46,38 @@ has_symlink_parent() {
     return 1
 }
 
+canonical_path() {
+    local path=$1 ancestor=$1 remainder=
+    while [ ! -e "$ancestor" ] && [ ! -L "$ancestor" ]; do
+        [ "$ancestor" != "/" ] || break
+        remainder="/$(basename "$ancestor")$remainder"
+        ancestor=$(dirname "$ancestor")
+    done
+    if [ -d "$ancestor" ]; then
+        ancestor=$(cd -P "$ancestor" && pwd) || return
+    else
+        ancestor="$(cd -P "$(dirname "$ancestor")" && pwd)/$(basename "$ancestor")" || return
+    fi
+    printf '%s%s\n' "$ancestor" "$remainder"
+}
+
+codex_home_is_symlink() {
+    local path=$1
+    while [ "$path" != "/" ] && [ "${path%/}" != "$path" ]; do
+        path=${path%/}
+    done
+    [ -L "$path" ]
+}
+
+codex_paths_overlap() {
+    local source_root target_home
+    source_root=$(canonical_path "$1") || return
+    target_home=$(canonical_path "$2") || return
+    case "$target_home/" in "$source_root/"*) return 0 ;; esac
+    case "$source_root/" in "$target_home/"*) return 0 ;; esac
+    return 1
+}
+
 migrate_gh_directory() {
     local repo_root=$1 target_home=$2
     local dest="$target_home/.config/gh" staging
@@ -71,6 +103,15 @@ create_symlinks() {
 
     if [ "$paths_function" = managed_dotfile_paths ]; then
         migrate_gh_directory "$repo_root" "$target_home"
+    elif [ "$paths_function" = managed_codex_paths ]; then
+        if codex_home_is_symlink "$target_home"; then
+            echo "- Skipping symlinked Codex home: $target_home"
+            return 0
+        fi
+        if codex_paths_overlap "$repo_root" "$target_home"; then
+            echo "Error: CODEX_HOME overlaps the managed Codex source: $target_home" >&2
+            return 1
+        fi
     fi
     echo "Creating symlinks..."
     while IFS= read -r path; do
@@ -102,6 +143,16 @@ remove_symlinks() {
     local paths_function=${3:-managed_dotfile_paths}
     local path dest
 
+    if [ "$paths_function" = managed_codex_paths ]; then
+        if codex_home_is_symlink "$target_home"; then
+            echo "- Skipping symlinked Codex home: $target_home"
+            return 0
+        fi
+        if codex_paths_overlap "$repo_root" "$target_home"; then
+            echo "Error: CODEX_HOME overlaps the managed Codex source: $target_home" >&2
+            return 1
+        fi
+    fi
     echo "Removing managed symlinks..."
     while IFS= read -r path; do
         dest="$target_home/$path"
@@ -130,6 +181,10 @@ deploy_dotfiles() {
     local repo_root=$1 target_home=$2 force=$3
     local data_home=${XDG_DATA_HOME:-$target_home/.local/share}
     local codex_home=${CODEX_HOME:-$target_home/.codex}
+    if codex_paths_overlap "$repo_root/codex" "$codex_home"; then
+        echo "Error: CODEX_HOME overlaps the managed Codex source: $codex_home" >&2
+        return 1
+    fi
     create_symlinks "$repo_root" "$target_home" "$force" "$data_home/dotfiles/current"
     create_symlinks "$repo_root/codex" "$codex_home" "$force" "" managed_codex_paths
     echo "Configuration links point to checkout: $repo_root"

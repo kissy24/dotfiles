@@ -101,6 +101,28 @@ test "$(readlink "$conflict_codex_home/config.toml")" = "$fixture_repo/codex/con
 remove_symlinks "$fixture_repo/codex" "$conflict_codex_home" managed_codex_paths >/dev/null
 grep -qx 'personal config' "$conflict_codex_home"/config.toml.backup-*/original
 
+# A symlinked CODEX_HOME is never followed.
+linked_codex_home="$TMP_ROOT/linked-codex-home"
+external_codex_home="$TMP_ROOT/external-codex-home"
+mkdir -p "$external_codex_home"
+printf 'external config\n' > "$external_codex_home/config.toml"
+ln -s "$external_codex_home" "$linked_codex_home"
+create_symlinks "$fixture_repo/codex" "$linked_codex_home" 1 "" managed_codex_paths >/dev/null
+remove_symlinks "$fixture_repo/codex" "$linked_codex_home" managed_codex_paths >/dev/null
+grep -qx 'external config' "$external_codex_home/config.toml"
+
+# A target overlapping the source cannot move or replace source files.
+if create_symlinks "$fixture_repo/codex" "$fixture_repo/codex" 1 "" managed_codex_paths >/dev/null 2>&1; then
+    echo "Expected overlapping CODEX_HOME to be rejected." >&2
+    exit 1
+fi
+grep -qx 'trusted codex config' "$fixture_repo/codex/config.toml"
+if CODEX_HOME="$fixture_repo" deploy_dotfiles "$fixture_repo" "$fixture_repo" 1 >/dev/null 2>&1; then
+    echo "Expected a CODEX_HOME parent overlapping the source to be rejected." >&2
+    exit 1
+fi
+grep -qx 'trusted codex config' "$fixture_repo/codex/config.toml"
+
 # An unset CODEX_HOME uses the default .codex directory under the target home.
 default_home="$TMP_ROOT/default-home"
 mkdir -p "$default_home"
