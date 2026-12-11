@@ -117,6 +117,13 @@ if create_symlinks "$fixture_repo/codex" "$fixture_repo/codex" 1 "" managed_code
     exit 1
 fi
 grep -qx 'trusted codex config' "$fixture_repo/codex/config.toml"
+dot_component_home="$fixture_repo/not-created/../codex"
+if create_symlinks "$fixture_repo/codex" "$dot_component_home" 1 "" managed_codex_paths >/dev/null 2>&1; then
+    echo "Expected CODEX_HOME dot components to be resolved before overlap checks." >&2
+    exit 1
+fi
+test ! -e "$fixture_repo/not-created"
+grep -qx 'trusted codex config' "$fixture_repo/codex/config.toml"
 if CODEX_HOME="$fixture_repo" deploy_dotfiles "$fixture_repo" "$fixture_repo" 1 >/dev/null 2>&1; then
     echo "Expected a CODEX_HOME parent overlapping the source to be rejected." >&2
     exit 1

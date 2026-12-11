@@ -47,18 +47,7 @@ has_symlink_parent() {
 }
 
 canonical_path() {
-    local path=$1 ancestor=$1 remainder=
-    while [ ! -e "$ancestor" ] && [ ! -L "$ancestor" ]; do
-        [ "$ancestor" != "/" ] || break
-        remainder="/$(basename "$ancestor")$remainder"
-        ancestor=$(dirname "$ancestor")
-    done
-    if [ -d "$ancestor" ]; then
-        ancestor=$(cd -P "$ancestor" && pwd) || return
-    else
-        ancestor="$(cd -P "$(dirname "$ancestor")" && pwd)/$(basename "$ancestor")" || return
-    fi
-    printf '%s%s\n' "$ancestor" "$remainder"
+    python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"
 }
 
 codex_home_is_symlink() {
