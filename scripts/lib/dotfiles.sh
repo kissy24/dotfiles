@@ -22,6 +22,15 @@ managed_dotfile_paths() {
 EOF
 }
 
+managed_codex_paths() {
+    cat <<'EOF'
+config.toml
+AGENTS.md
+agents/executor.toml
+agents/reviewer.toml
+EOF
+}
+
 # Do not mutate a managed leaf through a symlinked parent inside the target home.
 has_symlink_parent() {
     local target_home=$1 path=$2 parent
@@ -57,9 +66,12 @@ migrate_gh_directory() {
 
 create_symlinks() {
     local repo_root=$1 target_home=$2 force=$3 legacy_root=${4:-}
+    local paths_function=${5:-managed_dotfile_paths}
     local path src dest
 
-    migrate_gh_directory "$repo_root" "$target_home"
+    if [ "$paths_function" = managed_dotfile_paths ]; then
+        migrate_gh_directory "$repo_root" "$target_home"
+    fi
     echo "Creating symlinks..."
     while IFS= read -r path; do
         src="$repo_root/$path"
@@ -82,11 +94,12 @@ create_symlinks() {
         fi
         echo "- Creating link: $dest -> $src"
         ln -s "$src" "$dest"
-    done < <(managed_dotfile_paths)
+    done < <("$paths_function")
 }
 
 remove_symlinks() {
     local repo_root=$1 target_home=$2
+    local paths_function=${3:-managed_dotfile_paths}
     local path dest
 
     echo "Removing managed symlinks..."
@@ -103,7 +116,12 @@ remove_symlinks() {
         elif [ -e "$dest" ] || [ -L "$dest" ]; then
             echo "- Skipping unmanaged path: $dest"
         fi
-    done < <(managed_dotfile_paths; printf '%s\n' .config/gh)
+    done < <(
+        "$paths_function"
+        if [ "$paths_function" = managed_dotfile_paths ]; then
+            printf '%s\n' .config/gh
+        fi
+    )
 }
 
 # Keep configuration in the checkout. Retain legacy parent directory links,
@@ -111,6 +129,8 @@ remove_symlinks() {
 deploy_dotfiles() {
     local repo_root=$1 target_home=$2 force=$3
     local data_home=${XDG_DATA_HOME:-$target_home/.local/share}
+    local codex_home=${CODEX_HOME:-$target_home/.codex}
     create_symlinks "$repo_root" "$target_home" "$force" "$data_home/dotfiles/current"
+    create_symlinks "$repo_root/codex" "$codex_home" "$force" "" managed_codex_paths
     echo "Configuration links point to checkout: $repo_root"
 }

@@ -70,6 +70,7 @@ fi
 
 remove_symlinks "${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/current" "$HOME"
 remove_symlinks "$REPO_ROOT" "$HOME"
+remove_symlinks "$REPO_ROOT/codex" "${CODEX_HOME:-$HOME/.codex}" managed_codex_paths
 "$REPO_ROOT/scripts/install-wsl-config.sh" remove
 
 if [ "$REMOVE_PACKAGES" -eq 1 ]; then
