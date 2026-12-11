@@ -1,5 +1,5 @@
 # Rio settings ported from .config/wezterm/wezterm.lua.
-# The gradient background and process-name window title have no direct equivalent.
+# The gradient, process-name title, and animation_fps have no direct equivalents in Rio 0.5.32.
 
 [shell]
 program = "zsh"
@@ -58,10 +58,6 @@ visual = false
 [navigation]
 mode = "Plain"
 hide-if-single = true
-
-[renderer]
-# Closest available frame cap; this is broader than WezTerm's animation_fps.
-target-fps = 60
 
 [bindings]
 # Forward Herdr's Ctrl+B prefix and its following key to the shell.
