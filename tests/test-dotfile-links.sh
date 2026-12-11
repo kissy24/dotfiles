@@ -123,4 +123,17 @@ HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig
 test ! -L "$cancel_home/.zshrc"
 cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
 
+# Codex-only uninstall leaves other managed links and Windows configuration untouched.
+codex_only_home="$TMP_ROOT/codex-only"
+codex_only_home_codex="$codex_only_home/.codex"
+mkdir -p "$codex_only_home_codex"
+ln -s "$REPO_ROOT/.zshrc" "$codex_only_home/.zshrc"
+ln -s "$REPO_ROOT/codex/AGENTS.md" "$codex_only_home_codex/AGENTS.md"
+cp "$REPO_ROOT/.wslconfig" "$codex_only_home/.wslconfig"
+HOME="$codex_only_home" CODEX_HOME="$codex_only_home_codex" \
+    WSL_CONFIG_DEST="$codex_only_home/.wslconfig" "$REPO_ROOT/uninstall.sh" --codex-only
+test -L "$codex_only_home/.zshrc"
+test ! -L "$codex_only_home_codex/AGENTS.md"
+cmp "$REPO_ROOT/.wslconfig" "$codex_only_home/.wslconfig"
+
 echo "Dotfile backup, migration, and uninstall tests passed."
