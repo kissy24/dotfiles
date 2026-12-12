@@ -38,7 +38,7 @@ worktreeは実行環境を共有します。未信頼PRのスクリプトやNeov
 
 [日常の使い方](usage.md#パッケージの更新)の手順で進めます。uvの `--exclude-newer '7 days'` とBunの `--minimum-release-age 604800` は候補確認と更新の両方に指定します。uvは更新時に `--no-build` を指定するため、ソースからのビルドが必要なツールは更新できない場合があります。他の管理ツールには独自の待機処理を加えていません。Homebrew、Mason、Gitの候補は公式配布元を確認し、公開日時が不明な通常更新は見送ります。
 
-Bunはこのcheckoutでロックを更新後、セットアップと同じ `bun install --frozen-lockfile --ignore-scripts` でLSPを反映します。Lazyは使用中のNeovim設定にロックを保存します。実行前に未保存の変更を確認し、更新後は `git diff -- packages/bun-lsp .config/nvim/lazy-lock.json` で差分を確認します。自動コミットはしません。
+Bunはこのcheckoutでロックを更新後、セットアップと同じ `bun install --frozen-lockfile --ignore-scripts` でLSPを反映します。Lazyは使用中のNeovim設定にロックを保存します。実行前に未保存の変更を確認し、更新後はdotfilesのcheckoutのルートに移動してから `git diff -- packages/bun-lsp .config/nvim/lazy-lock.json` で差分を確認します。自動コミットはしません。
 
 ### Homebrewの更新
 
