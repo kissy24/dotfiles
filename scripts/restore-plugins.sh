@@ -33,7 +33,8 @@ if [ "$nvim_dir" -ef "$repo_root/.config/nvim" ]; then
                     return not registry.is_installed(name)
                 end, packages)
                 if #missing > 0 then
-                    vim.cmd.MasonInstall(missing)
+                    -- Go writes download progress to stderr, which Neovim treats as an error.
+                    vim.cmd.MasonInstall("--quiet", unpack(missing))
                 end
                 local bin = vim.fn.stdpath("data") .. "/mason/bin/"
                 for _, name in ipairs(packages) do
