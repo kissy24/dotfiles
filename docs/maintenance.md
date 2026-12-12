@@ -76,7 +76,7 @@ sudo apt-get upgrade
 
 1. 移行前の `git rev-parse HEAD` を控えます。パッケージを含むホスト全体を戻す必要がある場合は、事前にシステムまたはVMのスナップショットを用意してください。
 2. 以前からあるHomebrewをそのまま使い、普段のcheckoutで変更を取り込んで `./setup.sh` を実行します。管理用のBunディレクトリにリポジトリと異なる `bunfig.toml` がある場合は、既存ファイルを保持してセットアップが止まります。自分の設定を確認して移動するか、既存設定全体の置き換えを選ぶ場合は `./setup.sh --force` で隣接バックアップに保存してください。古いHomebrewのインストールが中断していた場合は `brew list <formula>`、`brew info <formula>` で該当formulaを確認し、必要ならその対象で `brew postinstall` または `brew reinstall` を実行します。
-3. 以前の `pkgupd` は標準コマンドに置き換わりました。`readlink ~/.local/bin/pkgupd` がこのcheckoutの旧 `.local/bin/pkgupd`、または自分の旧dotfilesスナップショット内の同じファイルを明示的に指す場合に限り、`unlink ~/.local/bin/pkgupd` で旧リンクを外せます。
+3. `~/.local/bin/pkgupd` がこのcheckoutを指す場合は、そのまま使えます。リンクを外した場合は `./scripts/deploy-config.sh` で再配備し、新しいシェルで `pkgupd --help` を確認します。
 4. セットアップはuv管理のpre-commitを使います。同じuvのbinディレクトリに別のpre-commitがあれば、セットアップのエラーに従い、そのインストール元で移動・解除するか、`UV_TOOL_BIN_DIR` で別の場所を選びます。旧セットアップが設定した固定pre-commitを移すときは、`uv tool list` で所有を確認します。移行対象なら `uv tool install --reinstall --exclude-newer '7 days' --no-build pre-commit` で、旧版の制約や一時wheelへの参照を更新します。既存のPythonを切り替える必要がある場合は `--python "$(brew --prefix python@3.13)/bin/python3.13"` を追加します。個別に管理している環境の更新は別途判断してください。
 5. Neovimは `:checkhealth` と `:MasonLog`、Homebrewは `brew info <formula>` と `brew doctor` で原因を確認します。旧LSPのデータは残るため、移行後に問題があれば、信頼済みの旧設定とBun・lazy.nvimのロックを普段のcheckoutに戻して再適用できます。Masonは公式配布が残る版を選べます。HomebrewやAPTで同じ配布物が必要なら事前のスナップショットを使ってください。
 

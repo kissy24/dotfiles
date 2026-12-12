@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+
+case "$#:${1:-}" in
+    0:|1:--homebrew-only) ;;
+    1:--help|1:-h)
+        echo 'Usage: pkgupd [--homebrew-only]  # Review Homebrew updates before upgrading all.'
+        exit 0 ;;
+    *) echo 'Usage: pkgupd [--homebrew-only]' >&2; exit 2 ;;
+esac
+
+export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTOREMOVE=1
+brew update
+export HOMEBREW_NO_AUTO_UPDATE=1
+outdated=$(brew outdated --verbose)
+if [ -z "$outdated" ]; then
+    echo 'Homebrewの更新候補はありません。'
+    exit 0
+fi
+printf '%s\n' "$outdated"
+printf 'brew upgrade でHomebrewの更新候補を一括更新しますか？ [y/N] '
+if read -r answer && [[ $answer == [Yy] ]]; then
+    brew upgrade
+else
+    echo '更新を見送りました。'
+fi

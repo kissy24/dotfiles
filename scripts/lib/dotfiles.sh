@@ -12,6 +12,7 @@ managed_dotfile_paths() {
     cat <<'EOF'
 .zshrc
 .zshenv
+.local/bin/pkgupd
 .config/herdr/config.toml
 .config/nvim
 .config/wezterm

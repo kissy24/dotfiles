@@ -4,7 +4,9 @@
 
 ## パッケージの更新
 
-CLIの更新はHomebrew、Ubuntuのシステム更新はAPTで行います。Homebrewは `brew update` と `brew outdated` で候補を確認してから、選んだformulaだけを更新します。Bun・Mason・uvの言語サーバーやツールはそれぞれの管理元で更新します。[パッケージの更新コマンド](maintenance.md#パッケージの追加削除更新)
+`pkgupd` はmacOS・Ubuntu/WSL共通で `brew update` → `brew outdated --verbose` を実行し、候補がある場合に `y` または `Y` で `brew upgrade` を実行します。対象はBrewfile外も含みます。旧オプション `--homebrew-only` も同じ動作です。APTは別途更新してください。個別更新する場合はEnterで見送ります。
+
+個別に更新するときは `brew update` と `brew outdated` で候補を確認してから、選んだformulaだけを更新します。Bun・Mason・uvの言語サーバーやツールはそれぞれの管理元で更新します。[パッケージの更新コマンド](maintenance.md#パッケージの追加削除更新)
 
 ## Zsh
 
