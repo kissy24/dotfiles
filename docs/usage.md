@@ -4,7 +4,15 @@
 
 ## パッケージの更新
 
-`pkgupd` はmacOS・Ubuntu/WSL共通で `brew update` → `brew outdated --verbose` を実行し、候補がある場合に `y` または `Y` で `brew upgrade` を実行します。対象はBrewfile外も含みます。旧オプション `--homebrew-only` も同じ動作です。APTは別途更新してください。個別更新する場合はEnterで見送ります。
+セットアップ後は任意のディレクトリで `pkgupd` を実行します。各確認に `y` または `Y` で進み、Enterでその項目を見送ります。`pkgupd --homebrew-only` は最初の項目だけを実行します。
+
+1. Homebrewは `brew update` の後に候補とバージョンを表示します。一括更新はBrewfile外も含みます。
+2. Ubuntu/WSLではAPTの一覧を更新し、OS全体の更新候補を表示します。sudoの認証やAPT自身の確認が入る場合があります。
+3. uvの全ツールとBunのLSPは、各ツールの公開後7日間の待機設定で候補を確認します。Bunの更新はこのcheckoutのロックを更新し、稼働環境にも反映します。
+4. Sheldonは `sheldon lock --update` を実行します。設定で固定したrevは変わりません。
+5. LazyとMasonはそれぞれNeovimで候補を確認します。更新する場合は画面内で `U` を押します。処理が終わったら `q` で画面を閉じ、`:qa` でシェルに戻ります。
+
+**更新を見送っても** Homebrewの旧版・キャッシュ整理（`brew cleanup`）とAPTの古いキャッシュ整理（`apt-get autoclean`）は実行します。各 `autoremove` は候補を表示して別々に確認します。コマンドがエラーで終了すると、以降の処理は停止します。
 
 個別に更新するときは `brew update` と `brew outdated` で候補を確認してから、選んだformulaだけを更新します。Bun・Mason・uvの言語サーバーやツールはそれぞれの管理元で更新します。[パッケージの更新コマンド](maintenance.md#パッケージの追加削除更新)
 

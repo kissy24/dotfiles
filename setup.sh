@@ -76,33 +76,6 @@ install_apt_prerequisites() {
     sudo apt-get install -y --no-upgrade --no-remove -- "${apt_packages[@]}"
 }
 
-install_bun_language_servers() {
-    local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
-    local lsp_dir="$data_home/dotfiles-lsp"
-    local file
-    if [ -L "$lsp_dir" ] || [ -L "$lsp_dir/node_modules" ]; then
-        echo "Error: Refusing to install LSPs through a symlink in $lsp_dir." >&2
-        return 1
-    fi
-    mkdir -p "$lsp_dir"
-    for file in package.json bun.lock bunfig.toml; do
-        if [ -L "$lsp_dir/$file" ] || { [ -e "$lsp_dir/$file" ] && [ ! -f "$lsp_dir/$file" ]; }; then
-            echo "Error: Expected a regular file at $lsp_dir/$file." >&2
-            return 1
-        fi
-    done
-    if [ -f "$lsp_dir/bunfig.toml" ] &&
-        ! cmp -s "$REPO_ROOT/packages/bun-lsp/bunfig.toml" "$lsp_dir/bunfig.toml"; then
-        if [ "$FORCE" -ne 1 ]; then
-            echo "Error: Keeping the existing $lsp_dir/bunfig.toml. Move it aside or use ./setup.sh --force to back it up and replace it." >&2
-            return 1
-        fi
-        backup_path "$lsp_dir/bunfig.toml"
-    fi
-    cp "$REPO_ROOT/packages/bun-lsp/"{package.json,bun.lock,bunfig.toml} "$lsp_dir/"
-    (cd "$lsp_dir" && bun install --frozen-lockfile --ignore-scripts)
-}
-
 generate_zsh_caches() {
     local cache_home=${XDG_CACHE_HOME:-$HOME/.cache}
     local completion_dir="$cache_home/dotfiles/zsh"
@@ -177,7 +150,7 @@ echo "$step..."
 
 step="Installing Bun language servers"
 echo "$step..."
-install_bun_language_servers
+install_bun_language_servers "$REPO_ROOT" "$FORCE"
 
 step="Restoring plugins and installing missing Mason language servers"
 "$REPO_ROOT/scripts/restore-plugins.sh" --install-lsp

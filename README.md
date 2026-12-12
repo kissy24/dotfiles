@@ -9,7 +9,7 @@ macOS・Ubuntu/WSL向けの個人開発環境です。WezTermからHerdrの永�
 
 ## 日常の更新
 
-`pkgupd` でHomebrewの情報を更新し、端末全体の更新候補とバージョンを確認できます。`y` で一括更新、Enterで見送ります。リンクがない場合はcheckoutで `./scripts/deploy-config.sh` を実行してください。Ubuntu/WSLのAPT更新は[別途実行します](docs/maintenance.md#aptの更新)。
+日常の更新には [`pkgupd`](docs/usage.md#パッケージの更新) を使います。Homebrew、Ubuntu/WSLのAPT、uv、Bun、Sheldon、Lazy、Masonを順に確認します。旧版・キャッシュは自動整理し、不要な依存の削除は別途確認します。リンクがない場合はcheckoutで `./scripts/deploy-config.sh` を実行してください。
 
 ## 導入前に確認すること
 

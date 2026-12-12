@@ -4,23 +4,77 @@ set -euo pipefail
 case "$#:${1:-}" in
     0:|1:--homebrew-only) ;;
     1:--help|1:-h)
-        echo 'Usage: pkgupd [--homebrew-only]  # Review Homebrew updates before upgrading all.'
+        echo 'Usage: pkgupd [--homebrew-only]'
+        echo 'Homebrew、APT、uv、Bun、Sheldon、Lazy、Masonの更新を確認します。'
+        echo 'cleanup・autoclean は自動実行、autoremove は個別に確認します。'
         exit 0 ;;
     *) echo 'Usage: pkgupd [--homebrew-only]' >&2; exit 2 ;;
 esac
 
+confirm() {
+    local answer
+    printf '%s [y/N] ' "$1"
+    read -r answer && [[ $answer == [Yy] ]]
+}
+
+# Keep automatic removal disabled even during explicit cleanup.
 export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTOREMOVE=1
 brew update
 export HOMEBREW_NO_AUTO_UPDATE=1
 outdated=$(brew outdated --verbose)
-if [ -z "$outdated" ]; then
-    echo 'Homebrewの更新候補はありません。'
-    exit 0
+if [ -n "$outdated" ]; then
+    printf '%s\n' "$outdated"
+    if confirm 'brew upgrade で一括更新しますか？'; then
+        brew upgrade
+    fi
 fi
-printf '%s\n' "$outdated"
-printf 'brew upgrade でHomebrewの更新候補を一括更新しますか？ [y/N] '
-if read -r answer && [[ $answer == [Yy] ]]; then
-    brew upgrade
-else
-    echo '更新を見送りました。'
+echo 'brew cleanup で旧版とキャッシュを整理します。'
+brew cleanup
+removable=$(brew autoremove --dry-run)
+if [ -n "$removable" ]; then
+    printf '%s\n' "$removable"
+    if confirm 'brew autoremove で不要な依存を削除しますか？'; then
+        brew autoremove
+    fi
+fi
+if [ "$#" -eq 1 ]; then exit 0; fi
+
+if [ "$(uname -s)" = Linux ]; then
+    sudo apt-get update
+    apt list --upgradable
+    if confirm 'sudo apt-get upgrade で更新しますか？'; then
+        sudo apt-get upgrade
+    fi
+    sudo apt-get autoclean
+    sudo apt-get --simulate autoremove
+    if confirm 'sudo apt-get autoremove で不要な依存を削除しますか？'; then
+        sudo apt-get autoremove
+    fi
+fi
+
+# Resolve the deployed symlink so updates use this checkout from any directory.
+repo_root=$(python3 -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parents[2])' "$0")
+cd "$repo_root"
+# shellcheck source=scripts/lib/dotfiles.sh
+source "$repo_root/scripts/lib/dotfiles.sh"
+
+uv tool list --outdated --exclude-newer '7 days'
+if confirm 'uv管理の全ツールを7日待機で更新しますか？'; then
+    uv tool upgrade --all --no-build --exclude-newer '7 days'
+fi
+
+(cd packages/bun-lsp && bun update --dry-run --ignore-scripts --minimum-release-age 604800)
+if confirm 'BunのLSPを7日待機で更新し、bun.lockを保存して適用しますか？'; then
+    (cd packages/bun-lsp && bun update --lockfile-only --ignore-scripts --minimum-release-age 604800)
+    install_bun_language_servers "$repo_root" 0
+fi
+
+if confirm 'sheldon lock --update を実行しますか？（固定revは維持）'; then
+    sheldon lock --update
+fi
+if confirm 'Lazyで候補を確認しますか？（Uで一括更新・ロック保存、qで画面を閉じ、:qaで戻る）'; then
+    nvim -c 'Lazy check'
+fi
+if confirm 'Masonで候補を確認しますか？（Uで一括更新、qで画面を閉じ、:qaで戻る）'; then
+    nvim -c MasonUpdate -c Mason
 fi
