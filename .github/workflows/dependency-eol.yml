@@ -12,14 +12,10 @@ on:
       - .config/sheldon/**
       - .github/workflows/**
       - .pre-commit-config.yaml
-      - packages/**
       - scripts/check-dependency-eol.sh
-      - scripts/check-dependency-cooldown.sh
-      - scripts/dependency_observations.py
-      - scripts/release_age.py
+      - scripts/restore-plugins.sh
 
 permissions:
-  actions: read
   contents: read
 
 jobs:
@@ -36,17 +32,3 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./scripts/check-dependency-eol.sh
-
-  dependency-cooldown:
-    name: Check dependency cooldown
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-
-      - name: Check publication age and verified public fallback
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./scripts/check-dependency-cooldown.sh

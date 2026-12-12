@@ -27,18 +27,11 @@ return {
             },
         })
 
-        local data_home = vim.env.XDG_DATA_HOME or (vim.env.HOME .. "/.local/share")
-        local lsp_dir = data_home .. "/dotfiles-lsp"
-        local native = lsp_dir .. "/native/current/"
-        local native_servers = {
-            lua_ls = { native .. "lua/bin/lua-language-server" },
-            marksman = { native .. "marksman", "server" },
-            gopls = { native .. "gopls" },
-        }
-        for name, cmd in pairs(native_servers) do
-            vim.lsp.config(name, { cmd = cmd })
-            vim.lsp.enable(name)
+        local data_home = vim.env.XDG_DATA_HOME
+        if not data_home or data_home == "" then
+            data_home = vim.env.HOME .. "/.local/share"
         end
+        local lsp_dir = data_home .. "/dotfiles-lsp"
         local bun_lsp_bin = lsp_dir .. "/node_modules/.bin/"
         local bun_servers = {
             html = "vscode-html-language-server",

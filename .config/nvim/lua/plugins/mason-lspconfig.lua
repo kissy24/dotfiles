@@ -6,6 +6,7 @@ return {
     },
     opts = {
         ensure_installed = {},
-        automatic_enable = { exclude = { "ts_ls", "lua_ls", "marksman", "gopls" } },
+        -- Bun owns these four servers. Keep ts_ls disabled even if previously installed.
+        automatic_enable = { exclude = { "html", "cssls", "jsonls", "pyright", "ts_ls" } },
     },
 }

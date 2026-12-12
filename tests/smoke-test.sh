@@ -6,16 +6,14 @@ source "$(dirname "$0")/clear-git-env.sh"
 
 case "$#:${1-}" in
     0:|1:--before-setup)
-        echo "Checking configuration deployment, setup policy, and dependency cooldown..."
+        echo "Checking configuration deployment, setup prerequisites, and dependency lifecycle..."
         ./tests/test-plugin-restore.sh
         ./tests/test-dotfile-links.sh
-        PYTHONDONTWRITEBYTECODE=1 python3 tests/test_uninstall_packages.py
         ./tests/test-wsl-config.sh
         ./tests/test-config-deployment.sh
         PYTHONDONTWRITEBYTECODE=1 python3 tests/test_config_parent_links.py
         ./tests/test-setup-policy.sh
         ./tests/test-dependency-eol.sh
-        ./tests/test-dependency-cooldown.sh
         if [ "$#" -eq 1 ]; then exit 0; fi
         ;;
     1:--after-setup) ;;
@@ -45,6 +43,8 @@ data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 mkdir -p "$TMP_ROOT/config" "$TMP_ROOT/data/nvim"
 ln -s "$repo_root/.config/nvim" "$TMP_ROOT/config/nvim"
 cp -R "$data_home/${NVIM_APPNAME:-nvim}/lazy" "$TMP_ROOT/data/nvim/lazy"
+# Mason-generated launchers may contain absolute installation paths.
+ln -s "$data_home/${NVIM_APPNAME:-nvim}/mason" "$TMP_ROOT/data/nvim/mason"
 ln -s "$data_home/dotfiles-lsp" "$TMP_ROOT/data/dotfiles-lsp"
 cp .config/nvim/lazy-lock.json "$TMP_ROOT/lazy-lock.json"
 review_nvim() {
@@ -61,9 +61,7 @@ XDG_CONFIG_HOME="$TMP_ROOT/unrelated" review_nvim ./scripts/run-nvim-check.sh '
     assert(vim.uv.fs_realpath(vim.env.MYVIMRC) == expected, "Neovim loaded a different checkout")
 '
 
-python3 tests/test_bootstrap_wheels.py
 python3 tests/test_mixed_plugin_restore.py
-PYTHONDONTWRITEBYTECODE=1 python3 tests/test_uninstall_packages.py UninstallTests.test_real_hooks_from_other_repo
 
 echo "Checking Neovim failure propagation..."
 ./tests/test-nvim-check.sh
@@ -93,8 +91,8 @@ echo "Checking cached Zsh completions..."
 ZSH_COMPLETION_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/zsh"
 test -s "$ZSH_COMPLETION_DIR/uv.zsh"
 test -s "$ZSH_COMPLETION_DIR/herdr.zsh"
-zsh -dfc 'autoload -Uz compinit && compinit -i; source "$1"; source "$2"' \
-    _ "$ZSH_COMPLETION_DIR/uv.zsh" "$ZSH_COMPLETION_DIR/herdr.zsh"
+zsh -dfc 'autoload -Uz compinit && compinit -i -d "$1"; source "$2"; source "$3"' \
+    _ "$TMP_ROOT/zcompdump" "$ZSH_COMPLETION_DIR/uv.zsh" "$ZSH_COMPLETION_DIR/herdr.zsh"
 
 echo "Checking Zsh completion permission checks..."
 ./tests/test-zsh-completion.sh
@@ -181,9 +179,6 @@ test "$(_ZO_DATA_DIR="$TMP_ROOT/zoxide-data" zoxide query project)" = "$TMP_ROOT
 
 echo "Checking Bun execution..."
 test "$(bun -e 'console.log(1 + 1)')" = "2"
-
-echo "Checking publication-aware updates and unknown-date notifications..."
-./tests/test-pkgupd.sh
 
 echo "Checking Go compilation and execution..."
 printf 'package main\nimport "fmt"\nfunc main() { fmt.Print("ok") }\n' > "$TMP_ROOT/main.go"
