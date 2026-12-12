@@ -7,6 +7,7 @@ source "$(dirname "$0")/clear-git-env.sh"
 case "$#:${1-}" in
     0:|1:--before-setup)
         echo "Checking configuration deployment, setup prerequisites, and dependency lifecycle..."
+        ./tests/test-pkgupd.sh
         ./tests/test-plugin-restore.sh
         ./tests/test-dotfile-links.sh
         ./tests/test-wsl-config.sh

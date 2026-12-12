@@ -7,6 +7,10 @@ macOS・Ubuntu/WSL向けの個人開発環境です。WezTermからHerdrの永�
 - [設定変更](docs/maintenance.md#設定の変更と配備)・[移行とトラブルシューティング](docs/maintenance.md#移行とトラブルシューティング)・[アンインストールと復元](#アンインストールと復元)
 - [シェル・Herdr・Neovimの日常操作](docs/usage.md)
 
+## 日常の更新
+
+`pkgupd` でHomebrewの情報を更新し、端末全体の更新候補とバージョンを確認できます。`y` で一括更新、Enterで見送ります。リンクがない場合はcheckoutで `./scripts/deploy-config.sh` を実行してください。Ubuntu/WSLのAPT更新は[別途実行します](docs/maintenance.md#aptの更新)。
+
 ## 導入前に確認すること
 
 | 環境 | 自分で用意するもの |

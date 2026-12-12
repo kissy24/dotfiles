@@ -27,10 +27,9 @@ chmod 600 "$target_home/.config/gh/hosts.yml"
 ln -s missing-relative-target "$target_home/.zshenv"
 # Retired configurations are unmanaged, even when linked to this repository.
 ln -s "$fixture_repo/.tmux.conf" "$target_home/.tmux.conf"
-mkdir -p "$target_home/.local/bin"
-ln -s "$fixture_repo/.local/bin/pkgupd" "$target_home/.local/bin/pkgupd"
 
 create_symlinks "$fixture_repo" "$target_home" 0 >/dev/null
+test "$target_home/.local/bin/pkgupd" -ef "$fixture_repo/.local/bin/pkgupd"
 test ! -L "$target_home/.zshrc"
 grep -qx 'original shell' "$target_home/.zshrc"
 grep -qx 'original editor' "$target_home/.config/nvim/init.lua"
@@ -70,7 +69,7 @@ grep -qx 'original shell' "$target_home"/.zshrc.backup-*/original
 
 # Setup and uninstall must leave retired configurations untouched.
 test "$(readlink "$target_home/.tmux.conf")" = "$fixture_repo/.tmux.conf"
-test "$(readlink "$target_home/.local/bin/pkgupd")" = "$fixture_repo/.local/bin/pkgupd"
+test ! -L "$target_home/.local/bin/pkgupd"
 
 # Restore the original personal config using the documented backup procedure.
 for backup in "$target_home"/.zshrc.backup-*/original; do
