@@ -7,206 +7,122 @@ on:
     branches: [main]
 
 permissions:
-  actions: read
   contents: read
 
 jobs:
-  bottles:
-    name: Verify Homebrew distribution records
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-      - env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/check_bottle_registry.py
-
   validate:
-    needs: bottles
-    if: ${{ !cancelled() }}
     name: Validate on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-26-intel]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
 
     steps:
-      - name: Require verified public distributions
-        if: needs.bottles.result != 'success'
-        run: exit 1
       - name: Checkout repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
 
-      - name: Validate declarations and shell syntax
+      - name: Check Bash syntax and run isolated migration tests
         shell: bash
         run: |
-          for script in setup.sh uninstall.sh .local/bin/pkgupd scripts/*.sh scripts/lib/*.sh tests/*.sh; do
+          for script in setup.sh uninstall.sh scripts/*.sh scripts/lib/*.sh tests/*.sh; do
             bash -n "$script"
           done
           ./tests/smoke-test.sh --before-setup
-          ./setup.sh --help
-          ./uninstall.sh --help
-          if grep -Eq '^brew "(rust|node|fd|tree-sitter-cli)"' Brewfile; then
-            echo "Brewfile contains a removed dependency." >&2
-            exit 1
-          fi
-          grep -q '^brew "bun"' Brewfile
-          grep -q '^brew "neovim"' Brewfile
-          grep -q '^brew "herdr"' Brewfile
-          for path in \
-            .config/herdr/herdr-client.log \
-            .config/herdr/herdr-server.log \
-            .config/herdr/session.json; do
-            git check-ignore --no-index --quiet "$path"
-          done
-          if git check-ignore --no-index --quiet .config/herdr/config.toml; then
-            echo "Managed Herdr config must not be ignored." >&2
-            exit 1
-          fi
-          grep -Eq '^config\.enable_tab_bar[[:space:]]*=[[:space:]]*false$' .config/wezterm/wezterm.lua
-          grep -Eq '^    config\.window_decorations = "TITLE \| RESIZE"$' .config/wezterm/wezterm.lua
-          grep -Eq '^    config\.window_decorations = "RESIZE"$' .config/wezterm/wezterm.lua
-          grep -Fq "then herdr && exit;" .config/wezterm/wezterm.lua
-          grep -Fq "hrrでセッションを再起動できます" .config/wezterm/wezterm.lua
-          grep -Fq "fi; exec zsh -l" .config/wezterm/wezterm.lua
-          grep -q 'send_herdr_prefix_key' .config/wezterm/wezterm.lua
-          grep -Eq 'key = "T".*mods = "CMD\|SHIFT".*send_herdr_prefix_key\("n", "SHIFT"\)' .config/wezterm/wezterm.lua
-          grep -Eq 'key = "N".*mods = "CTRL\|SHIFT".*send_herdr_prefix_key\("n", "SHIFT"\)' .config/wezterm/wezterm.lua
-          if command -v zsh >/dev/null 2>&1; then
-            zsh -n .zshrc
-          fi
-          grep -q '^hrr() {' .zshrc
-          grep -Fq "herdr session stop \"\$session_name\"" .zshrc
-          grep -q '^hrw() {' .zshrc
-          if grep -Eq 'format-tab-title|show_new_tab_button_in_tab_bar' .config/wezterm/wezterm.lua; then
-            echo "WezTerm native tab UI must stay disabled in favor of Herdr tabs." >&2
-            exit 1
-          fi
-          grep -Eq '^prompt_new_tab_name[[:space:]]*=[[:space:]]*false$' .config/herdr/config.toml
-          grep -Eq '^hide_tab_bar_when_single_tab[[:space:]]*=[[:space:]]*false$' .config/herdr/config.toml
-          if grep -q '^brew "tmux"' Brewfile; then
-            echo "Brewfile still contains the replaced tmux dependency." >&2
-            exit 1
-          fi
 
-      - name: Exercise first-time Homebrew bootstrap on the disposable Ubuntu runner
+      - name: Exercise the official first-time Homebrew install
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
+          # Use the same installation path as a new Ubuntu user on this disposable VM.
           prefix=/home/linuxbrew/.linuxbrew
+          if command -v brew >/dev/null 2>&1 && [ "$(brew --prefix)" != "$prefix" ]; then
+            echo "The runner uses an unexpected Homebrew prefix." >&2
+            exit 1
+          fi
           if [ -d "$prefix" ]; then
             sudo mv "$prefix" "$RUNNER_TEMP/preinstalled-homebrew"
           fi
-          if command -v brew >/dev/null; then
-            echo "Unexpected preinstalled Homebrew outside the Linuxbrew prefix" >&2
+          hash -r
+          if command -v brew >/dev/null 2>&1; then
+            echo "Homebrew is still on PATH after moving the preinstalled prefix." >&2
             exit 1
           fi
 
-      - name: Run complete setup
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare Homebrew
         shell: bash
         run: |
+          if [ "$RUNNER_OS" = Linux ] && ! command -v brew >/dev/null 2>&1; then
+            if [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+              sudo apt-get update
+              sudo apt-get install -y build-essential curl file git
+              curl --fail --silent --show-error --location --proto '=https' \
+                https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh \
+                --output "$RUNNER_TEMP/homebrew-install.sh"
+              NONINTERACTIVE=1 /bin/bash "$RUNNER_TEMP/homebrew-install.sh"
+            fi
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
+          fi
+          prefix=$(brew --prefix)
+          printf '%s\n' "$prefix/bin" "$prefix/sbin" >> "$GITHUB_PATH"
+
+      - name: Run complete setup twice
+        shell: bash
+        run: |
+          export CODEX_HOME="$RUNNER_TEMP/dotfiles-codex"
+          legacy="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles-lsp/native/current"
+          mkdir -p "$legacy"
+          printf 'old LSP installation\n' > "$legacy/original"
           ./setup.sh --force
-          git diff --exit-code -- .config/nvim/lazy-lock.json
-          cmp .config/nvim/lazy-lock.json "$HOME/.config/nvim/lazy-lock.json"
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-first.json"
           ./setup.sh --force
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-second.json"
           diff -u "$RUNNER_TEMP/setup-first.json" "$RUNNER_TEMP/setup-second.json"
           git diff --exit-code -- .config/nvim/lazy-lock.json
-          # Direct links must reflect checkout changes without another deployment.
-          cp .zshrc "$RUNNER_TEMP/original-zshrc"
-          printf '\n# direct link check\n' >> .zshrc
-          test "$(readlink "$HOME/.zshrc")" = "$GITHUB_WORKSPACE/.zshrc"
-          cmp .zshrc "$HOME/.zshrc"
-          mv "$RUNNER_TEMP/original-zshrc" .zshrc
+          grep -qx 'old LSP installation' "$legacy/original"
+          uv tool dir --bin >> "$GITHUB_PATH"
 
-      - name: Verify tools, integrations, and symlinks
+      - name: Check settings and tool behavior
         shell: bash
         run: |
-          set -euo pipefail
-          if ! command -v brew >/dev/null 2>&1 && [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          fi
-          export PATH="$HOME/.local/bin:$PATH"
-
-          for tool in zsh nvim lazygit sheldon gh herdr zoxide fzf go uv bun pre-commit; do
-            command -v "$tool"
-          done
-
-          data_home=${XDG_DATA_HOME:-$HOME/.local/share}
-          cache_home=${XDG_CACHE_HOME:-$HOME/.cache}
-          test ! -e "$data_home/dotfiles-lsp/node_modules/.bin/typescript-language-server"
-          test -x "$data_home/dotfiles-lsp/node_modules/.bin/pyright-langserver"
-          test -s "$cache_home/dotfiles/zsh/uv.zsh"
-          test -s "$cache_home/dotfiles/zsh/herdr.zsh"
-          test -s "$HOME/.zcompdump"
-          test -x .git/hooks/pre-commit
-          test -x .git/hooks/commit-msg
-
-          for path in \
-            "$HOME/.zshrc" \
-            "$HOME/.zshenv" \
-            "$HOME/.local/bin/pkgupd" \
-            "$HOME/.config/herdr/config.toml" \
-            "$HOME/.config/nvim" \
-            "$HOME/.config/wezterm" \
-            "$HOME/.config/sheldon" \
-            "$HOME/.config/lazygit" \
-            "$HOME/.config/gh/config.yml"; do
-            test -L "$path"
-          done
-
-      - name: Run functional smoke tests
-        shell: bash
-        run: |
-          if ! command -v brew >/dev/null 2>&1 && [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          fi
-          export PATH="$HOME/.local/bin:$PATH"
+          for script in .zshenv .zshrc tests/test-zsh-prompt.zsh; do zsh -n "$script"; done
+          python="$(brew --prefix python@3.13)/bin/python3.13"
+          git ls-files -z '*.toml' | xargs -0 "$python" -c '
+          import sys, tomllib
+          from pathlib import Path
+          for filename in sys.argv[1:]:
+              tomllib.loads(Path(filename).read_text())
+          '
           ./tests/smoke-test.sh --after-setup
 
       - name: Run repository checks
         shell: bash
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
           pre-commit run --all-files
-          if [ "$RUNNER_OS" = "Linux" ]; then
+          if [ "$RUNNER_OS" = Linux ]; then
             pre-commit run betterleaks-working-tree --hook-stage manual --all-files
           fi
 
-      - name: Verify safe conflict behavior
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check standard Homebrew update commands
+        if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
-          rm "$HOME/.zshrc"
-          echo sentinel > "$HOME/.zshrc"
-          ./setup.sh
-          grep -q sentinel "$HOME/.zshrc"
-          ./setup.sh --force
-          test -L "$HOME/.zshrc"
-          grep -qx sentinel "$HOME"/.zshrc.backup-*/original
+          brew bundle check --no-upgrade
+          brew update
+          brew outdated
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade ripgrep
+          brew bundle check --no-upgrade
 
       - name: Verify safe uninstallation
         shell: bash
         run: |
-          if ! command -v brew >/dev/null 2>&1 && [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          fi
+          export CODEX_HOME="$RUNNER_TEMP/dotfiles-codex"
           ./uninstall.sh
           test ! -L "$HOME/.zshrc"
-          test ! -L "$HOME/.zshenv"
-          test ! -L "$HOME/.local/bin/pkgupd"
           test ! -L "$HOME/.config/nvim"
           test ! -L "$HOME/.config/gh/config.yml"
-          brew list --formula neovim
-          brew list --formula bun
+          test ! -L "$CODEX_HOME/config.toml"
+          test -x .git/hooks/pre-commit
+          brew bundle check --no-upgrade

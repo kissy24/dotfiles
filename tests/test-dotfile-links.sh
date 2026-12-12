@@ -27,6 +27,8 @@ chmod 600 "$target_home/.config/gh/hosts.yml"
 ln -s missing-relative-target "$target_home/.zshenv"
 # Retired configurations are unmanaged, even when linked to this repository.
 ln -s "$fixture_repo/.tmux.conf" "$target_home/.tmux.conf"
+mkdir -p "$target_home/.local/bin"
+ln -s "$fixture_repo/.local/bin/pkgupd" "$target_home/.local/bin/pkgupd"
 
 create_symlinks "$fixture_repo" "$target_home" 0 >/dev/null
 test ! -L "$target_home/.zshrc"
@@ -68,6 +70,16 @@ grep -qx 'original shell' "$target_home"/.zshrc.backup-*/original
 
 # Setup and uninstall must leave retired configurations untouched.
 test "$(readlink "$target_home/.tmux.conf")" = "$fixture_repo/.tmux.conf"
+test "$(readlink "$target_home/.local/bin/pkgupd")" = "$fixture_repo/.local/bin/pkgupd"
+
+# Restore the original personal config using the documented backup procedure.
+for backup in "$target_home"/.zshrc.backup-*/original; do
+    if grep -qx 'original shell' "$backup"; then
+        mv "$backup" "$target_home/.zshrc"
+        break
+    fi
+done
+grep -qx 'original shell' "$target_home/.zshrc"
 
 # Migrate the old managed directory link without touching its source.
 legacy_home="$TMP_ROOT/legacy"
@@ -104,20 +116,17 @@ remove_symlinks "$fixture_repo" "$external_home" >/dev/null
 test "$(readlink "$external_home/.config/gh")" = "$TMP_ROOT/other-gh"
 grep -qx 'external config' "$TMP_ROOT/other-gh/config.yml"
 
-# Refusing package removal must leave both Unix links and Windows config in place.
+# The retired package removal option must fail before touching configuration.
 cancel_home="$TMP_ROOT/cancel"
 mkdir -p "$cancel_home"
 ln -s "$REPO_ROOT/.zshrc" "$cancel_home/.zshrc"
 cp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
-mkdir -p "$cancel_home/bin"
-printf '#!/bin/sh\nexit 0\n' > "$cancel_home/bin/brew"
-chmod +x "$cancel_home/bin/brew"
-for answer in N ''; do
-    PATH="$cancel_home/bin:$PATH" HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" \
-        "$REPO_ROOT/uninstall.sh" --packages <<< "$answer"
-    test -L "$cancel_home/.zshrc"
-    cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
-done
+status=0
+HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" \
+    "$REPO_ROOT/uninstall.sh" --packages > "$TMP_ROOT/uninstall.log" 2>&1 || status=$?
+test "$status" -eq 2
+test -L "$cancel_home/.zshrc"
+cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
 HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" \
     "$REPO_ROOT/uninstall.sh"
 test ! -L "$cancel_home/.zshrc"

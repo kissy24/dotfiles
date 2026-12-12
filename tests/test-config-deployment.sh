@@ -24,10 +24,6 @@ while IFS= read -r path; do
     mkdir -p "$(dirname "$fixture_repo/codex/$path")"
     printf 'trusted codex config\n' > "$fixture_repo/codex/$path"
 done < <(managed_codex_paths)
-mkdir -p "$fixture_repo/scripts"
-cp "$REPO_ROOT/.local/bin/pkgupd" "$fixture_repo/.local/bin/pkgupd"
-chmod +x "$fixture_repo/.local/bin/pkgupd"
-cp "$REPO_ROOT/scripts/"{homebrew_release_age,release_age,dependency_observations}.py "$fixture_repo/scripts/"
 # Revert known snapshot links, preserving the old release and link backups.
 snapshot="$XDG_DATA_HOME/dotfiles/releases/previous"
 mkdir -p "$snapshot"
@@ -44,21 +40,6 @@ done < <(managed_codex_paths)
 test "$(readlink "$target_home"/.zshrc.backup-*/original)" = "$XDG_DATA_HOME/dotfiles/current/.zshrc"
 test "$(readlink "$XDG_DATA_HOME/dotfiles/current")" = "$snapshot"
 grep -qx trusted "$snapshot/.zshrc"
-# The linked command must resolve its helpers in the checkout.
-mkdir -p "$TMP_ROOT/bin"
-cat > "$TMP_ROOT/bin/brew" <<'BREW'
-#!/bin/bash
-case "$1" in
-    outdated) printf '{"formulae":[{"name":"demo","current_version":"1.0"}]}\n' ;;
-    upgrade) exit 99 ;;
-esac
-BREW
-chmod +x "$TMP_ROOT/bin/brew"
-PATH="$TMP_ROOT/bin:$PATH" "$target_home/.local/bin/pkgupd" --homebrew-only > "$TMP_ROOT/update.log" 2>&1 || {
-    cat "$TMP_ROOT/update.log" >&2
-    exit 1
-}
-grep -q 'demo 1.0.*published_at=null' "$TMP_ROOT/update.log"
 # Checkout edits, including local config, are visible without deploying again.
 printf 'edited\n' > "$fixture_repo/.zshrc"
 printf 'local value\n' > "$fixture_repo/.config/nvim/local.txt"

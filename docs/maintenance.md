@@ -20,64 +20,89 @@ worktreeは実行環境を共有します。未信頼PRのスクリプトやNeov
 - 以前のセットアップが作った `~/.config/gh` のディレクトリリンクは、通常のディレクトリと `config.yml` 単体のリンクへ移行します。`hosts.yml` などは権限を保ってコピーし、旧リンクを退避します。独自のディレクトリリンクは保持します。
 - 旧プロンプトを使っていた端末は `~/.zprofile` などの `starship init zsh` を取り除きます。対話シェルでは管理対象の `.zshrc` がHomebrewを初期化します。
 
-## 依存関係を変更する場所
+## パッケージの追加・削除・更新
 
-| 対象 | 宣言・更新方法 |
+変更するファイルを確認し、必要なパッケージだけ操作します。更新候補の公開日時やアドバイザリーの確認手順は[依存関係の公開後待機](#依存関係の公開後待機)を参照してください。
+
+| 対象 | 追加する時 | 削除する時 |
+| --- | --- | --- |
+| HomebrewのCLI・Go | [Brewfile](../Brewfile)に追加し、ルートで `HOMEBREW_NO_INSTALL_CLEANUP=1 brew bundle install --no-upgrade` | Brewfileから外し、必要なら `HOMEBREW_NO_AUTOREMOVE=1 brew uninstall <formula>`。他のformulaが必要とする場合はHomebrewのエラーを確認する |
+| Ubuntuの前提ツール | [packages/apt.txt](../packages/apt.txt)に追加し、`./setup.sh` | 一覧から外す。OSの他の用途を確認し、不要な対象だけ `sudo apt-get remove <package>` |
+| BunのLSP | `packages/bun-lsp` で `bun add <package> --lockfile-only --ignore-scripts`、[NeovimのLSP設定](../.config/nvim/lua/plugins/lsp.lua)に登録 | `bun remove <package> --lockfile-only --ignore-scripts` を同じ場所で実行し、Neovimの該当設定も外す |
+| MasonのLSP | [Mason管理リスト](../scripts/restore-plugins.sh)と[NeovimのLSP設定](../.config/nvim/lua/plugins/lsp.lua)を更新して `./setup.sh`。配布元は[EOL検査](../scripts/check-dependency-eol.sh)にも登録する。個人用にはNeovimで `:MasonInstall <package>` | 管理リストとLSP設定から外す。インストール済みの対象は `:MasonUninstall <package>` |
+| uvのPythonツール | `uv tool install --exclude-newer '7 days' --no-build <tool>` | `uv tool uninstall <tool>` |
+
+`<formula>` などは具体名に置き換えます。Bunの変更は `package.json` と生成された `bun.lock` を確認し、レビュー済みの変更を普段のcheckoutに取り込んでから `./setup.sh` で反映します。OS標準のアップデーターも利用できます。
+
+### Homebrewの更新
+
+```sh
+brew update
+brew outdated
+```
+
+表示された対象の公式リリースと変更内容を確認します。たとえばNeovimを選ぶ場合は次を実行します。依存の更新が必要ならHomebrewが解決します。
+
+```sh
+HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade neovim
+```
+
+### APTの更新
+
+```sh
+sudo apt-get update
+apt list --upgradable
+sudo apt-get upgrade
+```
+
+一覧と実行前の確認を読み、適用する変更に同意してから進めます。Ubuntuのセキュリティ更新はOSの管理に従います。
+
+### LSPとPythonツールの更新
+
+- Bunは `packages/bun-lsp` で `bun outdated` を確認し、`bun update --lockfile-only --ignore-scripts` で標準ロックを更新します。対象を絞る場合は `bun update <package> --lockfile-only --ignore-scripts`。差分を確認して `bun audit` を実行し、取り込み後に `./setup.sh` で稼働環境に反映します。
+- MasonはNeovimで `:MasonUpdate` を実行した後、`:Mason` でLuaLS、Marksman、goplsの更新候補を確認し、選んだものを更新します。必要なら `:MasonInstall <package>@<version>` で公式配布が残る版を指定します。
+- pre-commit本体は `uv tool upgrade --exclude-newer '7 days' --no-build pre-commit` で更新し、`pre-commit --version` で確認します。個別に互換性を固定する場合は `uv tool install --exclude-newer '7 days' --no-build 'pre-commit==<version>'` で版を指定します。旧固定版や古いwheelからの移行は下記を参照してください。
+- Bunで直接依存を固定する必要がある場合は `bun add <package>@<version> --exact --lockfile-only --ignore-scripts`。版の公開日を確認し、レビューと適用は通常の更新と同じ手順で行います。
+
+## プラグインの更新とバージョン指定
+
+| 対象 | 操作 |
 | --- | --- |
-| 共通CLI・Ubuntuの前提パッケージ | [Brewfile](../Brewfile)、[packages/apt.txt](../packages/apt.txt) |
-| Homebrewの固定配布物 | [bottleロック](../packages/homebrew-bottles.json)、[Intel Mac・Sonoma用](../packages/homebrew-bottles-intel.json)。導入済みformulaは通常維持する |
-| Homebrewの初期導入・pre-commit | [bootstrap.json](../packages/bootstrap.json)、[固定wheel](../packages/bootstrap-wheels.json)。PyPIの公開日時とSHA256を検証したwheelからインストールする |
-| Bun管理のLSP | [manifestとロック](../packages/bun-lsp/)。このディレクトリで `bun update --minimum-release-age 604800 --lockfile-only --ignore-scripts` を実行 |
-| ネイティブLSP | [native-lsp.json](../packages/native-lsp.json)。LuaLS・Marksmanは検証済みasset、goplsは固定bottleから導入 |
-| Neovim・Sheldon | [Neovimの設定](../.config/nvim/lua/plugins/)、[lazy-lock.json](../.config/nvim/lazy-lock.json)、[Sheldonの設定](../.config/sheldon/plugins.toml) |
+| Neovim | [プラグイン設定](../.config/nvim/lua/plugins/)で追加・削除する。更新対象の公式リポジトリを確認し、隔離環境の `:Lazy update <plugin>` で [lazy-lock.json](../.config/nvim/lazy-lock.json) を更新する。生成されたSHAを確認し、取り込み後は `./setup.sh` のプラグイン復元で適用する。既にすべて導入済みのプラグインには `:Lazy restore` も使える |
+| Sheldon | [plugins.toml](../.config/sheldon/plugins.toml)で追加・削除し、更新または版の固定は公式リポジトリの `rev` を変えて `sheldon lock` を実行する。次のシェル起動で反映される |
+| GitHub Actions・Git hook | 公式配布元の完全なコミットSHAを各workflowまたは [.pre-commit-config.yaml](../.pre-commit-config.yaml) に記載する。ローカルでは `pre-commit run --all-files`、PRではCIを確認する |
 
-Neovimプラグインの更新は隔離した環境で `:Lazy update` を実行し、変更した `lazy-lock.json` を作業用worktreeへ戻して検証します。初回のlazy.nvimも固定コミットから読み込みます。セットアップは管理対象の設定でロックの一時コピーを使って不足プラグインを導入し、元の固定SHAから `Lazy! restore` を実行して各HEADを照合します。Sheldonは `sheldon lock` で初期化します。
+## 移行とトラブルシューティング
+
+1. 移行前の `git rev-parse HEAD` を控えます。パッケージを含むホスト全体を戻す必要がある場合は、事前にシステムまたはVMのスナップショットを用意してください。
+2. 以前からあるHomebrewをそのまま使い、普段のcheckoutで変更を取り込んで `./setup.sh` を実行します。管理用のBunディレクトリにリポジトリと異なる `bunfig.toml` がある場合は、既存ファイルを保持してセットアップが止まります。自分の設定を確認して移動するか、既存設定全体の置き換えを選ぶ場合は `./setup.sh --force` で隣接バックアップに保存してください。古いHomebrewのインストールが中断していた場合は `brew list <formula>`、`brew info <formula>` で該当formulaを確認し、必要ならその対象で `brew postinstall` または `brew reinstall` を実行します。
+3. 以前の `pkgupd` は標準コマンドに置き換わりました。`readlink ~/.local/bin/pkgupd` がこのcheckoutの旧 `.local/bin/pkgupd`、または自分の旧dotfilesスナップショット内の同じファイルを明示的に指す場合に限り、`unlink ~/.local/bin/pkgupd` で旧リンクを外せます。
+4. セットアップはuv管理のpre-commitを使います。同じuvのbinディレクトリに別のpre-commitがあれば、セットアップのエラーに従い、そのインストール元で移動・解除するか、`UV_TOOL_BIN_DIR` で別の場所を選びます。旧セットアップが設定した固定pre-commitを移すときは、`uv tool list` で所有を確認します。移行対象なら `uv tool install --reinstall --exclude-newer '7 days' --no-build pre-commit` で、旧版の制約や一時wheelへの参照を更新します。既存のPythonを切り替える必要がある場合は `--python "$(brew --prefix python@3.13)/bin/python3.13"` を追加します。個別に管理している環境の更新は別途判断してください。
+5. Neovimは `:checkhealth` と `:MasonLog`、Homebrewは `brew info <formula>` と `brew doctor` で原因を確認します。旧LSPのデータは残るため、移行後に問題があれば、信頼済みの旧設定とBun・lazy.nvimのロックを普段のcheckoutに戻して再適用できます。Masonは公式配布が残る版を選べます。HomebrewやAPTで同じ配布物が必要なら事前のスナップショットを使ってください。
+
+[以前の個人設定に戻す手順](../README.md#アンインストールと復元)も参照してください。WSLのWindows側設定は、作業を保存してから `wsl.exe --shutdown` で反映します。
+
+## 依存関係の公開後待機
+
+| 管理先 | 通常の確認と待機の範囲 |
+| --- | --- |
+| Bun | [bunfig.toml](../packages/bun-lsp/bunfig.toml)の7日待機は、npmレジストリに対する新しいバージョン解決が対象。新たに解決するexact指定も待機対象だが、短期間に公開が集中した版に対するBunの追加判定は適用されない。公開日時情報がない版はBunを通過するため、明示的な採用はレビューで保留する。セットアップのfrozen installは既存ロックの日時を再審査しない |
+| uv | `--exclude-newer '7 days'` はPyPIにある各配布ファイルのアップロード日時に適用される。日時がないファイルはuvが候補から外す。pre-commitがhook用に作る別の環境にはこの待機は適用されない |
+| Homebrew、Mason、lazy.nvim、Sheldon、Git hook | 公式配布元で候補の版・変更・アドバイザリーを確認する。厳密な7日待機や独自の配布物照合は設けない。日時不明の通常更新は保留し、推定日時を公開日として扱わない。HomebrewやMasonの初回導入では公式配布元がその時点で解決する版を使う |
+| GitHub Actions | 完全SHA固定を維持する。Dependabotの7日待機は通常の更新PRの生成に適用される。セキュリティ更新や手動のSHA変更は、候補・公式配布元・アドバイザリーを直接確認する |
+
+緊急のセキュリティ修正は、採用する版、アドバイザリーと理由をPRに記録して速やかに適用します。待機が妨げになる場合は、Bunの `--minimum-release-age-excludes <package>@<version>` やuvの `--exclude-newer-package <package>=false` を対象パッケージに限って一時的に使い、差分をレビューします。[Bunの待機設定](https://bun.com/docs/pm/cli/install#minimum-release-age)・[uvの待機設定](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns)・[Dependabotの待機設定](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown)
+
+Bunの既知の脆弱性は `bun audit` で調べます。uvのツールにlockがある場合は `uv tool audit pre-commit` も利用できます。使用中のuvがツールのlockや監査に対応していない場合は、導入した版を `uv tool list` で確認し、[PyPAのアドバイザリー](https://github.com/pypa/advisory-database)を参照します。OS・Homebrew・Git系の依存も各配布元のアドバイザリーを確認します。CIは直接管理するformulaのdeprecated/disabledと、GitHub依存のarchived/disabledを定期的に確認します。
 
 ## ローカル検証とCI
 
-リポジトリのルートで実行します。セットアップ前の検査は単独で実行でき、セットアップ後の検査は管理設定とCLIを導入済みの環境を使います。
-
 ```sh
-./tests/smoke-test.sh --before-setup
-./tests/smoke-test.sh --after-setup
+git diff --check
 pre-commit run --all-files
+./tests/smoke-test.sh --before-setup
 ```
 
-引数なしの `./tests/smoke-test.sh` で両段階を実行できます。導入後のNeovim検査は作業中のcheckoutの設定を子プロセスにも読み込ませます。CIは使い捨てのmacOS・Ubuntu runnerで同じ完全セットアップを連続実行し、リンク・バックアップ・hook・プラグイン・LSPの状態が一致することに加えて、設定の保持・復元、CLIの動作、ヘッドレスNeovimとLSPを検証します。Herdrの対話UI、Windows版WezTermの起動、GUI表示、GitHub認証は手動確認の対象です。[スモークテスト](../tests/smoke-test.sh)・[検証ワークフロー](../.github/workflows/validate.yml)
+管理設定とCLIを導入済みの検証環境では、`./tests/smoke-test.sh --after-setup` でNeovimなどの動作を確認できます。macOSとUbuntuのCIは使い捨てrunner上でセットアップを連続実行し、再実行・設定の配備と保持・復元・主要ツールの動作を検証します。Windows版WezTerm、対話UI、GitHub認証は実環境の確認が必要です。[検証ワークフロー](../.github/workflows/validate.yml)
 
-Betterleaksはコミット時にステージ済みの変更、CIでは作業ツリーとGit履歴も走査します。ローカルで履歴を確認するには `pre-commit run betterleaks-history --hook-stage manual --all-files` を使います。
-
-依存変更時は次の2検査を実行します。EOL検査はHomebrewのdeprecated・disabledとGitHubリポジトリのarchived・disabledを調べます。関連ファイルのPRと毎週月曜日にも実行されます。
-
-```sh
-GITHUB_TOKEN="$(gh auth token)" ./scripts/check-dependency-eol.sh
-GITHUB_TOKEN="$(gh auth token)" ./scripts/check-dependency-cooldown.sh
-```
-
-## 依存関係の公開後待機ルール
-
-判定対象は「最新版」ではなく、導入する正確な版・SHA・配布物です。信頼できる公開日時から7日経過していれば、このリポジトリで初めて採用する版も即時に候補にできます。新しい版が出ても、固定した候補の待機はリセットしません。共通の日時判定は`scripts/release_age.py`で管理し、各配布元の取得処理から公開日時または`null`を受け取ります。
-
-| 対象 | 判定と証拠 |
-| --- | --- |
-| Bunのnpm依存（ロック内の直接・間接依存） | npmの`time[version]`と`dist.integrity`をロックのSHA512と照合。独自URL・integrityなしは拒否 |
-| Git依存（Actions、pre-commit hook、Neovim、Sheldon、Homebrew installer） | GitHubの変更不能なReleaseの`published_at`とタグの解決先SHAが固定SHAと一致すれば、その公開日時から7日 |
-| 公開日時とSHAの対応を証明できないGit依存 | 公開リポジトリの実在コミットとdefault branch履歴への到達可能性を確認した初回観測から7日 |
-| pre-commit本体 | PyPIの固定版の配布ファイル公開日時。後から追加された配布ファイルも考慮し、yanked・配布なしは拒否 |
-| Homebrewの自動更新 | [日常の更新手順](usage.md#パッケージの更新)を参照。日時不明は`published_at=null`として通知し、保留 |
-
-GitHub Releaseの`created_at`、Gitのauthor/committer/tagger日時は公開日時として使いません。変更可能なタグとReleaseの古い日付だけでは、現在のコードが以前から公開されていた証明にならないため、実物確認付き観測へ回します。ネットワーク・APIの失敗を「7日経過済み」として扱いません。
-
-依存関係の観測はmain専用の `Observe Dependency Versions` が行います。mainと公開PRの宣言をデータとして読み、公開リポジトリのdefault branchから到達できるSHAとリポジトリIDを検証します。検証できた組み合わせをActionsのジョブに記録し、GitHubが付与したジョブ完了時刻から7日を数えます。検査時にも依存先の公開状態、SHA、リポジトリID、観測元workflow、実行ブランチとmain履歴への到達可能性を照合します。Actionsの観測履歴が失われた場合は再観測が必要です。
-
-移行承認の対象は固定コミット `a83ade427f8c29ca2399615e5f74a112362f5cdb` にあるGit依存だけです。旧観測ブランチは判定・更新の対象外です。観測はmainへのPush時、6時間ごとの定期実行、mainからの手動実行で行います。
-
-セットアップはパッケージ導入・設定配備より先に管理対象のGit/npm/PyPI検査を実行し、失敗なら停止します。CIの完全セットアップも同じ入口を使います。秘密情報履歴CIもhookの導入前に検査します。APIトークンはセットアップの検査子プロセスにだけ渡し、依存のインストール処理には引き継ぎません。GitHub API制限に達する場合は、`gh auth login`済みの環境または検査用の`GITHUB_TOKEN`を利用してください。
-
-初回セットアップのHomebrew用ロックは `packages/homebrew-bottles.json` です。更新PRのCIは公式レジストリのパッケージ版ID、登録日時、索引のSHA256を照合します。セットアップではロックの日時と索引を検証し、索引に記録されたbottleのSHA256と依存関係を使います。UbuntuでHomebrew自体がない場合は固定リリースからインストールします。Homebrewが指定するportable RubyのSHA256も、公開日時を確認した公式OCI索引と照合します。LuaLS・MarksmanはGitHubのrelease asset ID・SHA256・公開日時と更新日時を確認し、goplsは固定bottle内の単体実行ファイルを使います。LinuxでbottleにHomebrewの置換用ローダーパスが残っている場合は、OSのシェルと同じELFローダーを指定します。新しいLSPを有効化する前にgoplsの起動を確認します。APTはOSの署名済みリポジトリとセキュリティ更新方針に従います。すでに端末にあるツールは既存の信頼対象です。
-
-緊急セキュリティ修正は、ユーザーの明示承認を得て`packages/dependency-exceptions.json`へ正確な対象・理由・承認PR URL・期限（最大7日）を記録します。Gitは`owner/repo@完全SHA`、npmは`npm:名前@固定版`、PyPIは`pypi:pre-commit@固定版`をキーとし、値には`reason`、`approval_url`、`expires_at`（タイムゾーン付きISO 8601）を指定します。検査は**main上の承認済みファイルだけ**を参照するため、依存変更PRで追加した自己承認は効きません。例外で省略できるのは待機時間だけで、存在・公開状態・integrityの検証は省略しません。
-
-待機条件だけが未達の候補は、他の検証結果と未達理由を明記したDraft PRとして提案できます。実物観測が必要ならmainのobserverを実行し、表示された期限後に同じSHAでCIを再実行します。待機中は完全セットアップCIが停止することが正常で、成功・導入完了とは報告しません。
-
-手動で観測を開始するには `gh workflow run dependency-observations.yml --ref main` を使用します。
+Betterleaksはコミット時にstagedの変更、CIでは作業ツリーと全到達Git履歴を走査します。ローカルで履歴を確認するには `pre-commit run betterleaks-history --hook-stage manual --all-files` を使います。依存変更時の保守状況の確認には `GITHUB_TOKEN="$(gh auth token)" ./scripts/check-dependency-eol.sh` を使います。

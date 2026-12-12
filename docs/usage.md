@@ -4,16 +4,7 @@
 
 ## パッケージの更新
 
-`pkgupd` は端末に入っているHomebrewパッケージ全体を調べます。自動更新は、公開から7日経過し、日時とSHA256を検証できる一部の公式caskが対象です。このリポジトリのBrewfileはすべてformulaなので、NeovimやBunなどは候補として表示されても自動更新されません。保留された更新は配布元の公開情報と変更内容を確認して個別に適用してください。
-
-Ubuntu/Debianで引数なしの `pkgupd` を実行すると、システム全体に `sudo apt-get upgrade -y` と `sudo apt-get autoremove -y` が適用され、不要と判定された依存パッケージが削除されます。Homebrew側で失敗した場合もAPTの処理を試みます。どちらのモードでもHomebrewの処理が最後まで進むと `brew cleanup` を実行します。
-
-| 実行する処理 | コマンド |
-| --- | --- |
-| Homebrewのみ（macOS・Linux共通） | `pkgupd --homebrew-only` |
-| Homebrewと、LinuxではAPTの更新・整理 | `pkgupd` |
-
-日時不明による保留は標準エラーに対象と理由が表示され、正常終了します。更新処理自体が失敗した場合は非ゼロで終了します。
+CLIの更新はHomebrew、Ubuntuのシステム更新はAPTで行います。Homebrewは `brew update` と `brew outdated` で候補を確認してから、選んだformulaだけを更新します。Bun・Mason・uvの言語サーバーやツールはそれぞれの管理元で更新します。[パッケージの更新コマンド](maintenance.md#パッケージの追加削除更新)
 
 ## Zsh
 

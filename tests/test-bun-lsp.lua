@@ -4,6 +4,7 @@ assert(vim.wait(15000, function()
     client = vim.lsp.get_clients({ bufnr = 0, name = name })[1]
     return client and client.initialized
 end, 100), name .. " did not initialize")
+assert(#vim.lsp.get_clients({ bufnr = 0, name = name }) == 1, name .. " started more than once")
 local data_home = vim.env.XDG_DATA_HOME or (vim.env.HOME .. "/.local/share")
 assert(client.config.cmd_cwd == data_home .. "/dotfiles-lsp", "Bun must start in its managed directory")
 assert(client.config.root_dir == vim.fn.expand("%:p:h"), "LSP workspace must be the edited project")

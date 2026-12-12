@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
 
 SCRIPT_DIR=$(dirname "$0")
 REPO_ROOT=$(cd "$SCRIPT_DIR" && pwd)
@@ -36,40 +36,36 @@ while [ "$#" -gt 0 ]; do
 done
 
 load_brew_environment() {
-    if command -v brew >/dev/null 2>&1; then
-        eval "$(brew shellenv)"
-    elif [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-        eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+    local brew_bin
+    local shellenv
+    local -a prefixes
+    if ! brew_bin=$(command -v brew); then
+        case "$(uname -sm)" in
+            "Darwin arm64") prefixes=(/opt/homebrew /usr/local) ;;
+            Darwin*) prefixes=(/usr/local /opt/homebrew) ;;
+            Linux*) prefixes=(/home/linuxbrew/.linuxbrew) ;;
+        esac
+        local prefix
+        for prefix in "${prefixes[@]}"; do
+            if [ -x "$prefix/bin/brew" ]; then
+                brew_bin="$prefix/bin/brew"
+                break
+            fi
+        done
     fi
+    if [ -z "$brew_bin" ]; then
+        echo "Error: Homebrew is required. Install it from https://brew.sh/ and run brew shellenv as directed, then rerun ./setup.sh." >&2
+        exit 1
+    fi
+    shellenv=$("$brew_bin" shellenv bash)
+    eval "$shellenv"
 }
 
-install_homebrew_from_pin() {
-    local installer commit checksum
-    commit=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["homebrew_install_commit"])' "$REPO_ROOT/packages/bootstrap.json")
-    checksum=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["homebrew_install_sha256"])' "$REPO_ROOT/packages/bootstrap.json")
-    installer=$(mktemp)
-    curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
-        "https://raw.githubusercontent.com/Homebrew/install/$commit/install.sh" > "$installer" || {
-        rm -f "$installer"
-        return 1
-    }
-    if ! python3 - "$installer" "$checksum" <<'VERIFY'
-import hashlib, pathlib, sys
-if hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest() != sys.argv[2]:
-    raise SystemExit("Homebrew installer checksum mismatch")
-VERIFY
-    then
-        rm -f "$installer"
-        return 1
+install_apt_prerequisites() {
+    if ! command -v apt-get >/dev/null 2>&1; then
+        echo "Error: Linux support requires an Ubuntu/Debian environment with apt-get." >&2
+        exit 1
     fi
-    local status=0
-    bash "$REPO_ROOT/scripts/run-homebrew-installer.sh" "$installer" "$REPO_ROOT/packages/bootstrap.json" || status=$?
-    rm -f "$installer"
-    return "$status"
-}
-
-install_homebrew_on_ubuntu() {
-    echo "Installing Ubuntu prerequisites for Homebrew..."
     local package
     local -a apt_packages=()
     while IFS= read -r package || [ -n "$package" ]; do
@@ -77,52 +73,34 @@ install_homebrew_on_ubuntu() {
         apt_packages+=("$package")
     done < "$REPO_ROOT/packages/apt.txt"
     sudo apt-get update
-    sudo apt-get install -y "${apt_packages[@]}"
-
-    if ! command -v brew >/dev/null 2>&1 && [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-        echo "Installing Homebrew..."
-        install_homebrew_from_pin
-    fi
-    load_brew_environment
-}
-
-ensure_homebrew() {
-    case "$(uname)" in
-        Darwin)
-            load_brew_environment
-            if ! command -v brew >/dev/null 2>&1; then
-                echo "Error: Homebrew is required on macOS. Install it from https://brew.sh/ first." >&2
-                exit 1
-            fi
-            ;;
-        Linux)
-            if ! command -v apt-get >/dev/null 2>&1; then
-                echo "Error: Linux support requires an Ubuntu/Debian environment with apt-get." >&2
-                exit 1
-            fi
-            install_homebrew_on_ubuntu
-            ;;
-        *)
-            echo "Error: Unsupported OS." >&2
-            exit 1
-            ;;
-    esac
-}
-
-install_brew_packages() {
-    echo "Installing Homebrew packages..."
-    python3 "$REPO_ROOT/scripts/install_bottles.py"
+    sudo apt-get install -y --no-upgrade --no-remove -- "${apt_packages[@]}"
 }
 
 install_bun_language_servers() {
     local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
     local lsp_dir="$data_home/dotfiles-lsp"
-
-    echo "Installing Bun-managed language servers..."
+    local file
+    if [ -L "$lsp_dir" ] || [ -L "$lsp_dir/node_modules" ]; then
+        echo "Error: Refusing to install LSPs through a symlink in $lsp_dir." >&2
+        return 1
+    fi
     mkdir -p "$lsp_dir"
-    cp "$REPO_ROOT/packages/bun-lsp/package.json" "$lsp_dir/package.json"
-    cp "$REPO_ROOT/packages/bun-lsp/bun.lock" "$lsp_dir/bun.lock"
-    (cd "$lsp_dir" && bun install --frozen-lockfile)
+    for file in package.json bun.lock bunfig.toml; do
+        if [ -L "$lsp_dir/$file" ] || { [ -e "$lsp_dir/$file" ] && [ ! -f "$lsp_dir/$file" ]; }; then
+            echo "Error: Expected a regular file at $lsp_dir/$file." >&2
+            return 1
+        fi
+    done
+    if [ -f "$lsp_dir/bunfig.toml" ] &&
+        ! cmp -s "$REPO_ROOT/packages/bun-lsp/bunfig.toml" "$lsp_dir/bunfig.toml"; then
+        if [ "$FORCE" -ne 1 ]; then
+            echo "Error: Keeping the existing $lsp_dir/bunfig.toml. Move it aside or use ./setup.sh --force to back it up and replace it." >&2
+            return 1
+        fi
+        backup_path "$lsp_dir/bunfig.toml"
+    fi
+    cp "$REPO_ROOT/packages/bun-lsp/"{package.json,bun.lock,bunfig.toml} "$lsp_dir/"
+    (cd "$lsp_dir" && bun install --frozen-lockfile --ignore-scripts)
 }
 
 generate_zsh_caches() {
@@ -146,48 +124,69 @@ generate_zsh_caches() {
 }
 
 install_pre_commit() (
-    export PATH="$HOME/.local/bin:$PATH"
-    echo "Installing pre-commit via uv..."
-    local version stage
-    stage=$(mktemp -d)
-    trap 'rm -rf "$stage"' EXIT
-    python3 "$REPO_ROOT/scripts/bootstrap_wheels.py" "$stage/wheels"
-    export PIP_CONFIG_FILE=/dev/null PIP_NO_INDEX=1 PIP_FIND_LINKS="$stage/wheels"
-    export PIP_NO_CACHE_DIR=1 VIRTUALENV_NO_PERIODIC_UPDATE=1
-    version=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["pre_commit_version"])' "$REPO_ROOT/packages/bootstrap.json")
-    uv --no-config --no-cache tool install --no-index --find-links "$stage/wheels" --no-build \
-        --python "$(brew --prefix python@3.13)/bin/python3.13" "pre-commit==$version"
-    (cd "$REPO_ROOT" && pre-commit install --install-hooks)
-    (cd "$REPO_ROOT" && pre-commit install --hook-type commit-msg --install-hooks)
+    local tool_bin tool_dir pre_commit
+    tool_bin=$(uv tool dir --bin)
+    tool_dir=$(uv tool dir)
+    pre_commit="$tool_bin/pre-commit"
+    if [ ! -e "$pre_commit" ] && [ ! -L "$pre_commit" ]; then
+        local python
+        python="$(brew --prefix python@3.13)/bin/python3.13"
+        uv --no-config tool install --no-build --no-python-downloads \
+            --exclude-newer '7 days' --python "$python" pre-commit
+    fi
+    if [ ! -f "$pre_commit" ] || [ ! -x "$pre_commit" ] ||
+        [ ! "$pre_commit" -ef "$tool_dir/pre-commit/bin/pre-commit" ]; then
+        echo "Error: Expected uv-managed pre-commit at $pre_commit. Check uv tool list and move any unmanaged entry aside before rerunning ./setup.sh." >&2
+        return 1
+    fi
+    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+    cd "$REPO_ROOT"
+    "$pre_commit" install --hook-type pre-commit --hook-type commit-msg --install-hooks
 )
 
-# The publication checker uses curl before the Linux package bootstrap.
-if ! command -v curl >/dev/null 2>&1; then
-    echo "Error: curl is required before setup. On Ubuntu/Debian install the curl package first." >&2
-    exit 1
-fi
+case "$(uname -s)" in
+    Darwin|Linux) ;;
+    *) echo "Error: Unsupported OS." >&2; exit 1 ;;
+esac
 
-# Stop before installing packages or deploying configuration. Keep API credentials
-# scoped to the checker, rather than exposing them to dependency setup programs.
-dependency_check_token=${GITHUB_TOKEN:-${GH_TOKEN:-}}
+# Setup does not need GitHub API credentials. Keep them out of package and hook installs.
 unset GITHUB_TOKEN GH_TOKEN
-if [ -z "$dependency_check_token" ] && command -v gh >/dev/null 2>&1; then
-    dependency_check_token=$(gh auth token 2>/dev/null || true)
+
+step="Loading Homebrew"
+trap 'printf "Error: %s failed. Resolve the error above and rerun ./setup.sh.\n" "$step" >&2' ERR
+load_brew_environment
+if [ "$(uname -s)" = Linux ]; then
+    step="Installing Ubuntu prerequisites"
+    echo "$step..."
+    install_apt_prerequisites
 fi
-GITHUB_TOKEN="$dependency_check_token" "$REPO_ROOT/scripts/check-dependency-cooldown.sh"
-unset dependency_check_token
 
-ensure_homebrew
-install_brew_packages
+step="Installing Homebrew packages"
+echo "$step..."
+# Keep bundle settings in the user's environment from enabling package removal.
+HOMEBREW_BUNDLE_INSTALL_CLEANUP='' HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP='' \
+    HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTOREMOVE=1 \
+    brew bundle install --no-upgrade --file="$REPO_ROOT/Brewfile"
+
+step="Deploying configuration links"
 deploy_dotfiles "$REPO_ROOT" "$HOME" "$FORCE"
-echo "Configuring WSL startup..."
-"$REPO_ROOT/scripts/install-wsl-config.sh" "$FORCE"
-install_bun_language_servers
-generate_zsh_caches
-install_pre_commit
 
-echo "Installing verified native language servers..."
-python3 "$REPO_ROOT/scripts/install_native_lsp.py"
-"$REPO_ROOT/scripts/restore-plugins.sh"
+step="Configuring WSL startup"
+echo "$step..."
+"$REPO_ROOT/scripts/install-wsl-config.sh" "$FORCE"
+
+step="Installing Bun language servers"
+echo "$step..."
+install_bun_language_servers
+
+step="Restoring plugins and installing missing Mason language servers"
+"$REPO_ROOT/scripts/restore-plugins.sh" --install-lsp
+
+step="Generating Zsh caches"
+generate_zsh_caches
+
+step="Installing pre-commit hooks"
+echo "$step..."
+install_pre_commit
 
 echo "Setup complete. Restart your terminal."
