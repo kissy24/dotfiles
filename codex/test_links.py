@@ -41,6 +41,11 @@ class CodexLinks(unittest.TestCase):
         self.assertEqual(agents["max_concurrent_threads_per_session"], 3)
         self.assertEqual(agents["default_subagent_model"], "gpt-6.2-sol")
         self.assertEqual(agents["default_subagent_reasoning_effort"], "medium")
+        rules = (self.target / "AGENTS.md").read_text()
+        for tier in ("T4", "R3"):
+            self.assertIn(f"| {tier} | gpt-6.3-astra | medium |", rules)
+        for tier in ("T5", "R4"):
+            self.assertIn(f"| {tier} | gpt-6.3-astra | high |", rules)
         for name in ("executor", "reviewer"):
             role = tomllib.loads((self.target / "agents" / f"{name}.toml").read_text())
             self.assertEqual(role["name"], name)

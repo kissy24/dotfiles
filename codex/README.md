@@ -13,7 +13,7 @@ Codexを使う端末だけで、このディレクトリ内のスクリプトを
 `CODEX_HOME`（未設定・空なら `~/.codex`）に次の4ファイルへのリンクを作ります。
 
 - [config.toml](config.toml) は親をGPT-6.3 Astra（medium）、サブエージェントの既定をGPT-6.2 Sol（medium）、同時スレッド上限を3に設定します。
-- [AGENTS.md](AGENTS.md) は共通のモデル選択、委譲、独立レビューの方針です。
+- [AGENTS.md](AGENTS.md) は共通のモデル選択、委譲、独立レビューの方針です。難しい設計・分析（T4）と設計変更などのレビュー（R3）にはGPT-6.3 Astra（medium）を使います。T5と高リスクのレビュー（R4）にはGPT-6.3 Astra（high）を使います。親は要約と変更箇所から確認し、必要に応じて原文を読みます。
 - [agents/executor.toml](agents/executor.toml) と [agents/reviewer.toml](agents/reviewer.toml) は実行担当とレビュー担当の定義です。
 
 既存のファイルや他のリンクはそのまま保持します。個人用の `config.toml` を残す場合は必要な項目だけを手元で合わせます。共有する設定に認証情報や端末固有の値を含めないでください。
