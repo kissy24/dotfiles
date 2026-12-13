@@ -131,6 +131,9 @@ fi
 bun -e '
     import assert from "node:assert/strict";
     import config from "./.config/rio/config.toml";
+    assert.equal(config.window.opacity, 1);
+    assert.equal(config.window.blur, false);
+    assert.equal(config.platform.macos.window.decorations, "Enabled");
     const keys = config.bindings.keys;
     for (const key of ["c", "v"]) {
         assert.ok(!keys.some(b => b.key.toLowerCase() === key && b.with?.trim().toLowerCase() === "control"));

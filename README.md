@@ -53,6 +53,8 @@ CLIを導入済みで設定リンクだけ作りたい場合は `./scripts/deplo
 - Ubuntuのデスクトップ環境では、必要に応じて[公式配布元](https://github.com/raphamorim/rio/releases)からLinux版を個別に導入します。LinuxのHomebrewではRioを導入しません。
 - `./setup.sh` と `./scripts/deploy-config.sh` は [Rioの設定](.config/rio/config.toml) を `~/.config/rio/config.toml` にリンクします。既存ファイルや親リンクの扱いは[導入前の注意事項](#導入前に確認すること)に従います。
 
+背景は不透明です。macOSではタイトルバー左上に閉じる・最小化・拡大のボタンを表示します。ぼかしの設定を変更した後はRioを再起動してください。
+
 `Ctrl+C` と `Ctrl+V` はシェルやアプリに渡します。コピー・貼り付けにはmacOSで `Cmd+C` / `Cmd+V`、Windows・Linuxで `Ctrl+Shift+C` / `Ctrl+Shift+V` を使います。[旧端末からの移行](docs/maintenance.md#移行とトラブルシューティング)
 
 ### Windows版RioからWSLを開く
