@@ -99,6 +99,17 @@ WezTermの設定は管理対象から外れました。アプリや個人用の�
 
 [以前の個人設定に戻す手順](../README.md#アンインストールと復元)も参照してください。WSLのWindows側設定は、作業を保存してから `wsl.exe --shutdown` で反映します。
 
+### pre-commit用Pythonの更新
+
+`pkgupd` でuvを更新した後も、`uv tool upgrade` はPython本体を更新しません。次の2コマンドでpre-commitが使う版と、uvが提供する版（`<download available>`）を比較します。
+
+```sh
+"$(uv tool dir)/pre-commit/bin/python" --version
+uv --no-config python list --managed-python cpython@3.13
+```
+
+新しいパッチ版を適用する場合は `uv --no-config python install --no-bin --upgrade 3.13` を実行します。同じuv管理の3.13を共有する環境にも影響します。上のコマンドで使用中の版を再確認し、旧版のままなら[移行手順](#pre-commitのpython移行)でpre-commitを入れ直します。
+
 ### pre-commitのPython移行
 
 新規導入時はuvでPython 3.13を用意し、`uv tool install` の永続環境にpre-commitを入れます。`--no-bin` でPATHにPythonを追加せず、OSの `python3` も置き換えません。既存のuv管理ツールは再インストールしません。ツール環境だけが残り起動リンクがない場合も自動で上書きしません。元の `UV_TOOL_BIN_DIR` を使うか、所有元を確認してから下記の再インストールで復旧します。別のpre-commitがuvのbinにあれば、その導入元で移動・解除するか、`UV_TOOL_BIN_DIR` で別の場所を選びます。
@@ -112,7 +123,7 @@ uv --no-config tool install --reinstall --managed-python --python 3.13 --no-pyth
 "$(uv tool dir --bin)/pre-commit" run --all-files
 ```
 
-Pythonの既存パッチ版は再利用されます。`uv python list --only-installed` で確認し、更新する場合は `uv --no-config python install --no-bin --upgrade 3.13` を使います。Python本体は `uv tool upgrade` の対象外です。
+既存のPython 3.13が再利用されるため、[パッチ版の確認と更新](#pre-commit用pythonの更新)も行ってください。
 
 移行後は次の確認で `OK` が表示されることを確かめます。
 
