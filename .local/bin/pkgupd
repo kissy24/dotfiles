@@ -24,7 +24,7 @@ export HOMEBREW_NO_AUTO_UPDATE=1
 outdated=$(brew outdated --verbose)
 if [ -n "$outdated" ]; then
     printf '%s\n' "$outdated"
-    if confirm 'brew upgrade で一括更新しますか？'; then
+    if confirm 'brew upgrade で実行時点の更新対象をすべて更新しますか？（表示後に対象や版が変わる場合があります）'; then
         brew upgrade
     fi
 fi
@@ -33,7 +33,7 @@ brew cleanup
 removable=$(brew autoremove --dry-run)
 if [ -n "$removable" ]; then
     printf '%s\n' "$removable"
-    if confirm 'brew autoremove で不要な依存を削除しますか？'; then
+    if confirm 'brew autoremove で実行時点の不要な依存をすべて削除しますか？（表示後に対象が変わる場合があります）'; then
         brew autoremove
     fi
 fi
@@ -63,10 +63,49 @@ if confirm 'uv管理の全ツールを7日待機で更新しますか？'; then
     uv tool upgrade --all --no-build --exclude-newer '7 days'
 fi
 
-(cd packages/bun-lsp && bun update --dry-run --ignore-scripts --minimum-release-age 604800)
-if confirm 'BunのLSPを7日待機で更新し、bun.lockを保存して適用しますか？'; then
-    (cd packages/bun-lsp && bun update --lockfile-only --ignore-scripts --minimum-release-age 604800)
+review_bun_update() (
+    project="$repo_root/packages/bun-lsp"
+    local destination="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles-lsp"
+    check_bun_destination "$repo_root" 0 "$destination"
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    mkdir "$tmp/original" "$tmp/candidate"
+    cp "$project/"{package.json,bun.lock,bunfig.toml} "$tmp/original/"
+    cp "$tmp/original/"* "$tmp/candidate/"
+    (cd "$tmp/candidate" && bun update --lockfile-only --ignore-scripts --minimum-release-age 604800)
+    local changed=0
+    for file in package.json bun.lock; do
+        if diff -u "$tmp/original/$file" "$tmp/candidate/$file"; then
+            continue
+        else
+            # diff returns 1 for changes and 2 for errors.
+            [ "$?" -eq 1 ] || exit 1
+            changed=1
+        fi
+    done
+    if [ "$changed" -eq 0 ]; then
+        echo 'BunのLSPに変更はありません。'
+        exit 0
+    fi
+    (cd "$tmp/candidate" && bun audit)
+    if ! confirm '監査済みの変更を保存してLSPに適用しますか？'; then
+        exit 0
+    fi
+    for file in package.json bun.lock bunfig.toml; do
+        if [ -L "$project/$file" ] || ! cmp -s "$tmp/original/$file" "$project/$file"; then
+            echo "確認中に $project/$file が変わったため、更新を中止します。" >&2
+            exit 1
+        fi
+    done
+    check_bun_destination "$repo_root" 0 "$destination"
+    cp "$tmp/candidate/"{package.json,bun.lock} "$project/"
+    echo 'Bunの更新をcheckoutに保存しました。これからLSPに適用します。'
     install_bun_language_servers "$repo_root" 0
+    echo 'LSPへの適用が完了しました。'
+)
+
+if confirm 'BunのLSPの更新候補を7日待機で作成し、差分と監査結果を確認しますか？'; then
+    review_bun_update
 fi
 
 if confirm 'sheldon lock --update を実行しますか？（固定revは維持）'; then

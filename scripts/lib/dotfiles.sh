@@ -179,16 +179,20 @@ deploy_dotfiles() {
     echo "Configuration links point to checkout: $repo_root"
 }
 
-install_bun_language_servers() {
-    local repo_root=$1 force=$2
-    local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
-    local lsp_dir="$data_home/dotfiles-lsp"
+# Check before generating a candidate and again when installing it.
+check_bun_destination() {
+    local repo_root=$1 force=$2 lsp_dir=$3
     local file
     if [ -L "$lsp_dir" ] || [ -L "$lsp_dir/node_modules" ]; then
         echo "Error: Refusing to install LSPs through a symlink in $lsp_dir." >&2
         return 1
     fi
-    mkdir -p "$lsp_dir"
+    for file in "$lsp_dir" "$lsp_dir/node_modules"; do
+        if [ -e "$file" ] && [ ! -d "$file" ]; then
+            echo "Error: Expected a directory at $file." >&2
+            return 1
+        fi
+    done
     for file in package.json bun.lock bunfig.toml; do
         if [ -L "$lsp_dir/$file" ] || { [ -e "$lsp_dir/$file" ] && [ ! -f "$lsp_dir/$file" ]; }; then
             echo "Error: Expected a regular file at $lsp_dir/$file." >&2
@@ -203,6 +207,13 @@ install_bun_language_servers() {
         fi
         backup_path "$lsp_dir/bunfig.toml"
     fi
-    cp "$repo_root/packages/bun-lsp/"{package.json,bun.lock,bunfig.toml} "$lsp_dir/"
+}
+
+install_bun_language_servers() {
+    local repo_root=$1 force=$2
+    local lsp_dir="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles-lsp"
+    check_bun_destination "$repo_root" "$force" "$lsp_dir" || return
+    mkdir -p "$lsp_dir" || return
+    cp "$repo_root/packages/bun-lsp/"{package.json,bun.lock,bunfig.toml} "$lsp_dir/" || return
     (cd "$lsp_dir" && bun install --frozen-lockfile --ignore-scripts)
 }
