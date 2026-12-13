@@ -94,10 +94,44 @@ WezTermの設定は管理対象から外れました。アプリや個人用の�
 1. 移行前の `git rev-parse HEAD` を控えます。パッケージを含むホスト全体を戻す必要がある場合は、事前にシステムまたはVMのスナップショットを用意してください。
 2. 以前からあるHomebrewをそのまま使い、普段のcheckoutで変更を取り込んで `./setup.sh` を実行します。管理用のBunディレクトリにリポジトリと異なる `bunfig.toml` がある場合は、既存ファイルを保持してセットアップが止まります。自分の設定を確認して移動するか、既存設定全体の置き換えを選ぶ場合は `./setup.sh --force` で隣接バックアップに保存してください。古いHomebrewのインストールが中断していた場合は `brew list <formula>`、`brew info <formula>` で該当formulaを確認し、必要ならその対象で `brew postinstall` または `brew reinstall` を実行します。
 3. `~/.local/bin/pkgupd` がこのcheckoutを指す場合は、そのまま使えます。リンクを外した場合は `./scripts/deploy-config.sh` で再配備し、新しいシェルで `pkgupd --help` を確認します。
-4. セットアップはuv管理のpre-commitを使います。同じuvのbinディレクトリに別のpre-commitがあれば、セットアップのエラーに従い、そのインストール元で移動・解除するか、`UV_TOOL_BIN_DIR` で別の場所を選びます。旧セットアップが設定した固定pre-commitを移すときは、`uv tool list` で所有を確認します。移行対象なら `uv tool install --reinstall --exclude-newer '7 days' --no-build pre-commit` で、旧版の制約や一時wheelへの参照を更新します。既存のPythonを切り替える必要がある場合は `--python "$(brew --prefix python@3.13)/bin/python3.13"` を追加します。個別に管理している環境の更新は別途判断してください。
+4. pre-commitの競合や旧環境からの切り替えは[pre-commitのPython移行](#pre-commitのpython移行)を参照してください。
 5. Neovimは `:checkhealth` と `:MasonLog`、Homebrewは `brew info <formula>` と `brew doctor` で原因を確認します。旧LSPのデータは残るため、移行後に問題があれば、信頼済みの旧設定とBun・lazy.nvimのロックを普段のcheckoutに戻して再適用できます。Masonは公式配布が残る版を選べます。HomebrewやAPTで同じ配布物が必要なら事前のスナップショットを使ってください。
 
 [以前の個人設定に戻す手順](../README.md#アンインストールと復元)も参照してください。WSLのWindows側設定は、作業を保存してから `wsl.exe --shutdown` で反映します。
+
+### pre-commit用Pythonの更新
+
+`pkgupd` でuvを更新した後も、`uv tool upgrade` はPython本体を更新しません。次の2コマンドでpre-commitが使う版と、uvが提供する版（`<download available>`）を比較します。
+
+```sh
+"$(uv tool dir)/pre-commit/bin/python" --version
+uv --no-config python list --managed-python cpython@3.13
+```
+
+新しいパッチ版を適用する場合は `uv --no-config python install --no-bin --upgrade 3.13` を実行します。同じuv管理の3.13を共有する環境にも影響します。上のコマンドで使用中の版を再確認し、旧版のままなら[移行手順](#pre-commitのpython移行)でpre-commitを入れ直します。
+
+### pre-commitのPython移行
+
+新規導入時はuvでPython 3.13を用意し、`uv tool install` の永続環境にpre-commitを入れます。`--no-bin` でPATHにPythonを追加せず、OSの `python3` も置き換えません。既存のuv管理ツールは再インストールしません。ツール環境だけが残り起動リンクがない場合も自動で上書きしません。元の `UV_TOOL_BIN_DIR` を使うか、所有元を確認してから下記の再インストールで復旧します。別のpre-commitがuvのbinにあれば、その導入元で移動・解除するか、`UV_TOOL_BIN_DIR` で別の場所を選びます。
+
+`uv tool list` と `"$(uv tool dir)/pre-commit/bin/python" -c 'import sys; print(sys.base_prefix)'` で所有元と実行環境を確認します。Homebrew版から移す場合や旧固定版・一時wheelへの参照を更新する場合は、リポジトリのルートで以下を実行します。独自のバージョン指定がある場合は再インストール前に確認してください。
+
+```sh
+uv --no-config python install --no-bin 3.13
+uv --no-config tool install --reinstall --managed-python --python 3.13 --no-python-downloads --no-build --exclude-newer '7 days' pre-commit
+"$(uv tool dir --bin)/pre-commit" install --hook-type pre-commit --hook-type commit-msg --install-hooks
+"$(uv tool dir --bin)/pre-commit" run --all-files
+```
+
+既存のPython 3.13が再利用されるため、[パッチ版の確認と更新](#pre-commit用pythonの更新)も行ってください。
+
+移行後は次の確認で `OK` が表示されることを確かめます。
+
+```sh
+test "$(uv tool dir)/pre-commit/bin/python" -ef "$(uv --no-config python find --system --managed-python --no-python-downloads 3.13)" && echo OK
+```
+
+旧Pythonは自動削除しません。移行に失敗した場合は旧版を残し、原因を解消して上の手順を再実行します。ほかの仮想環境・フックの参照と `brew uses --installed python@3.13` を確認し、不要な場合だけ `HOMEBREW_NO_AUTOREMOVE=1 brew uninstall python@3.13` を実行してください。
 
 ### Sheldonからの移行
 
@@ -112,7 +146,7 @@ WezTermの設定は管理対象から外れました。アプリや個人用の�
 | 管理先 | 通常の確認と待機の範囲 |
 | --- | --- |
 | Bun | [bunfig.toml](../packages/bun-lsp/bunfig.toml)の7日待機は、npmレジストリに対する新しいバージョン解決が対象。新たに解決するexact指定も待機対象だが、短期間に公開が集中した版に対するBunの追加判定は適用されない。公開日時情報がない版はBunを通過するため、明示的な採用はレビューで保留する。セットアップのfrozen installは既存ロックの日時を再審査しない |
-| uv | `--exclude-newer '7 days'` はPyPIにある各配布ファイルのアップロード日時に適用される。日時がないファイルはuvが候補から外す。pre-commitがhook用に作る別の環境にはこの待機は適用されない |
+| uv | `--exclude-newer '7 days'` はPyPIにある各配布ファイルのアップロード日時に適用される。日時がないファイルはuvが候補から外す。[uvが取得するPython本体](https://docs.astral.sh/uv/concepts/python-versions/#cpython-distributions)とpre-commitがhook用に作る別の環境にはこの待機は適用されない |
 | Homebrew、Mason、lazy.nvim、Git hook | 公式配布元で候補の版・変更・アドバイザリーを確認する。厳密な7日待機や独自の配布物照合は設けない。日時不明の通常更新は保留し、推定日時を公開日として扱わない。HomebrewやMasonの初回導入では公式配布元がその時点で解決する版を使う |
 | GitHub Actions | 完全SHA固定を維持する。Dependabotの7日待機は通常の更新PRの生成に適用される。セキュリティ更新や手動のSHA変更は、候補・公式配布元・アドバイザリーを直接確認する |
 

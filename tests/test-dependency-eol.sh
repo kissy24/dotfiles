@@ -57,6 +57,7 @@ MODE=success "$repo/scripts/check-dependency-eol.sh" > "$tmp/out"
 grep -Fxq 'All dependency lifecycle checks passed.' "$tmp/out"
 grep -Fxq 'OK: rio' "$tmp/out"
 grep -Fxq 'OK: raphamorim/rio' "$tmp/out"
+grep -Fxq 'OK: astral-sh/python-build-standalone' "$tmp/out"
 status=0
 MODE=failure "$repo/scripts/check-dependency-eol.sh" > "$tmp/out" 2>&1 || status=$?
 test "$status" -eq 1

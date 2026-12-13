@@ -47,6 +47,8 @@ run_setup() {
         XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/unmanaged" WSL_CONFIG_DEST="$tmp/.wslconfig" DOTFILES_TEST_WSL=1 \
         XDG_STATE_HOME="$tmp/state" CODEX_HOME="${SETUP_TEST_CODEX_HOME:-}" \
         GITHUB_TOKEN=test GH_TOKEN=test APT_CALLS="$tmp/apt-calls" BUNDLE_STATUS="$BUNDLE_STATUS" \
+        UV_INSTALL_CALLS="$tmp/uv-install-calls" PRE_COMMIT_FIXTURE="$tmp/pre-commit" \
+        PYTHON_INSTALL_STATUS="${PYTHON_INSTALL_STATUS:-0}" TOOL_INSTALL_STATUS="${TOOL_INSTALL_STATUS:-0}" \
         HOMEBREW_BUNDLE_INSTALL_CLEANUP=1 HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP=1 \
         "$root/setup.sh" "$@" > "$tmp/setup.log" 2>&1
 }
@@ -90,13 +92,28 @@ test ! -L "$tmp/home/.codex"
 echo 'Package setup limits updates, scopes credentials, and stops before deployment on failure.'
 
 # A temporary PATH entry must never become the interpreter for permanent hooks.
-mkdir -p "$tmp/home/tools/pre-commit/bin" "$tmp/home/bin"
+mkdir -p "$tmp/home/bin"
 cat > "$tmp/bin/uv" <<'UV'
 #!/bin/bash
+set -eu
 case "$*" in
     'tool dir --bin') echo "$HOME/bin" ;;
     'tool dir') echo "$HOME/tools" ;;
     'generate-shell-completion zsh') exit 0 ;;
+    '--no-config python install --no-bin 3.13')
+        echo 'python install' >> "$UV_INSTALL_CALLS"
+        exit "$PYTHON_INSTALL_STATUS"
+        ;;
+    '--no-config tool install --no-build --no-python-downloads --managed-python --exclude-newer 7 days --python 3.13 pre-commit')
+        test "$#" -eq 11
+        echo 'tool install' >> "$UV_INSTALL_CALLS"
+        if [ "$TOOL_INSTALL_STATUS" -ne 0 ]; then
+            exit "$TOOL_INSTALL_STATUS"
+        fi
+        mkdir -p "$HOME/tools/pre-commit/bin"
+        cp "$PRE_COMMIT_FIXTURE" "$HOME/tools/pre-commit/bin/pre-commit"
+        ln -s "$HOME/tools/pre-commit/bin/pre-commit" "$HOME/bin/pre-commit"
+        ;;
     *) exit 42 ;;
 esac
 UV
@@ -104,21 +121,41 @@ for executable in bun zsh herdr; do
     printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/$executable"
 done
 printf '#!/bin/sh\nexit 43\n' > "$tmp/bin/pre-commit"
-cat > "$tmp/home/tools/pre-commit/bin/pre-commit" <<'HOOK'
+cat > "$tmp/pre-commit" <<'HOOK'
 #!/bin/sh
 echo "$*" > "$HOME/installed-hooks"
 HOOK
-chmod +x "$tmp/bin/"* "$tmp/home/tools/pre-commit/bin/pre-commit"
+chmod +x "$tmp/bin/"* "$tmp/pre-commit"
 ln -s "$tmp/bin/pre-commit" "$tmp/home/bin/pre-commit"
 status=0
 BUNDLE_STATUS=0 run_setup || status=$?
 test "$status" -eq 1
 grep -Fq 'Expected uv-managed pre-commit' "$tmp/setup.log"
 test "$tmp/home/bin/pre-commit" -ef "$tmp/bin/pre-commit"
+test ! -e "$tmp/uv-install-calls"
+test ! -e "$tmp/home/installed-hooks"
 unlink "$tmp/home/bin/pre-commit"
-ln -s "$tmp/home/tools/pre-commit/bin/pre-commit" "$tmp/home/bin/pre-commit"
 
-# Successful setup leaves Codex configuration alone, including with --force.
+# Failed Python or tool installation stops before creating hooks.
+status=0
+BUNDLE_STATUS=0 PYTHON_INSTALL_STATUS=44 run_setup || status=$?
+test "$status" -eq 44
+grep -Fq 'Installing pre-commit hooks failed.' "$tmp/setup.log"
+printf 'python install\n' > "$tmp/wanted-uv-calls"
+cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
+test ! -e "$tmp/home/installed-hooks"
+
+: > "$tmp/uv-install-calls"
+status=0
+BUNDLE_STATUS=0 TOOL_INSTALL_STATUS=45 run_setup || status=$?
+test "$status" -eq 45
+grep -Fq 'Installing pre-commit hooks failed.' "$tmp/setup.log"
+printf 'tool install\n' >> "$tmp/wanted-uv-calls"
+cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
+test ! -e "$tmp/home/installed-hooks"
+
+# The first successful run installs the tool. Later runs reuse it and preserve Codex configuration.
+: > "$tmp/uv-install-calls"
 codex_home="$tmp/codex"
 mkdir -p "$codex_home"
 printf 'personal config\n' > "$codex_home/config.toml"
@@ -132,4 +169,15 @@ for option in '' --force; do
     test "$(readlink "$codex_home/AGENTS.md")" = "$legacy_codex_link"
     test -z "$(find "$codex_home" -mindepth 1 -maxdepth 1 ! -name config.toml ! -name AGENTS.md -print)"
     grep -Fxq 'install --hook-type pre-commit --hook-type commit-msg --install-hooks' "$tmp/home/installed-hooks"
+    cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
+    unlink "$tmp/home/installed-hooks"
 done
+
+# A missing launcher must not trigger a reinstall over an existing tool.
+unlink "$tmp/home/bin/pre-commit"
+status=0
+BUNDLE_STATUS=0 run_setup || status=$?
+test "$status" -eq 1
+grep -Fq 'Expected uv-managed pre-commit' "$tmp/setup.log"
+cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
+test ! -e "$tmp/home/installed-hooks"

@@ -11,6 +11,8 @@
 3. uvの全ツールとBunのLSPは、各ツールの公開後7日間の待機設定で候補を確認します。Bunは最初の確認で一時ディレクトリに候補を作成します。変更があれば差分を表示して `bun audit` を実行します。監査に成功し、2回目の確認で `y` を選んだ場合だけ、変更を保存してLSPに適用します。
 4. LazyとMasonはそれぞれNeovimで候補を確認します。更新する場合は画面内で `U` を押します。処理が終わったら `q` で画面を閉じ、`:qa` でシェルに戻ります。
 
+`pkgupd` はuv管理のPython本体の更新候補を表示しません。pre-commit用のPythonは[パッチ版の確認と更新](maintenance.md#pre-commit用pythonの更新)も行ってください。
+
 **更新を見送っても** Homebrewの旧版・キャッシュ整理（`brew cleanup`）とAPTの古いキャッシュ整理（`apt-get autoclean`）は実行します。各 `autoremove` は候補を表示して別々に確認します。コマンドがエラーで終了すると、以降の処理は停止します。
 
 個別に更新するときは `brew update` と `brew outdated` で候補を確認してから、選んだformulaだけを更新します。Bun・Mason・uvの言語サーバーやツールはそれぞれの管理元で更新します。[パッケージの更新コマンド](maintenance.md#パッケージの追加削除更新)

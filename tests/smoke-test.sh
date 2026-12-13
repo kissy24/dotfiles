@@ -207,7 +207,8 @@ echo "Checking Go compilation and execution..."
 printf 'package main\nimport "fmt"\nfunc main() { fmt.Print("ok") }\n' > "$TMP_ROOT/main.go"
 test "$(go run "$TMP_ROOT/main.go")" = "ok"
 
-echo "Checking Python execution through uv..."
+echo "Checking the persistent pre-commit tool and Python execution through uv..."
+"$(uv tool dir)/pre-commit/bin/pre-commit" --version
 test "$(uv run --no-project --python "$(command -v python3)" python -c 'print(1 + 1)')" = "2"
 
 echo "Checking that JS and TS buffers keep ts_ls disabled..."

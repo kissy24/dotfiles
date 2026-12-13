@@ -1,6 +1,6 @@
 # Dotfiles
 
-macOS・Ubuntu/WSL向けの個人開発環境です。RioからHerdrの永続セッションを開き、ZshとNeovimで作業します。共通CLIとGoはHomebrew、Ubuntuの前提ツールはAPT、Neovimの言語サーバーはBunとMason、pre-commitはuvで管理します。
+macOS・Ubuntu/WSL向けの個人開発環境です。RioからHerdrの永続セッションを開き、ZshとNeovimで作業します。共通CLIとGoはHomebrew、Ubuntuの前提ツールはAPT、Neovimの言語サーバーはBunとMason、pre-commitと新規導入時のPython 3.13はuvで管理します。
 
 - [パッケージの追加・削除・更新](docs/maintenance.md#パッケージの追加削除更新)
 - [プラグインの更新とバージョン指定](docs/maintenance.md#プラグインの更新とバージョン指定)
@@ -32,6 +32,8 @@ Zshは外部プラグインを使いません。入力中の履歴候補と構�
 - 通常の `./setup.sh`、`./scripts/deploy-config.sh`、`./uninstall.sh`、`pkgupd` はCodex設定を配備・解除しません。`--force` を使っても同じです。Codexを使わない端末で追加操作は不要です。旧版で設定をリンク済みの場合は[専用手順](codex/README.md)を確認してください。
 - 既存の独自設定はスキップします。Neovimが独自設定を使う場合は、そのプラグイン初期化もスキップします。置き換えるには `./setup.sh --force` を選びます。元の設定は同じ親ディレクトリの `<元の名前>.backup-<日時>.<ランダム文字列>/original` に退避します。親がリンクのパスは `--force` でも保持します。[旧管理リンクの移行](docs/maintenance.md#設定の変更と配備)
 - セットアップはCLI、言語サーバー、Git hookも導入します。WSLでWindows連携が使える場合は、Windows側の `%USERPROFILE%\.wslconfig` に `guiApplications=false` を設定したファイルをコピーします。反映するとそのWindowsユーザーのWSL 2環境でLinux GUIが使えなくなります。異なる内容の既存ファイルは既定で保持し、`--force` 時は全体を退避して置き換えます。
+
+既存のpre-commitはそのまま使います。Homebrewの `python@3.13` を削除する前に、[pre-commitのPython移行手順](docs/maintenance.md#pre-commitのpython移行)を確認してください。
 
 ## インストール
 

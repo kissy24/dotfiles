@@ -101,11 +101,12 @@ install_pre_commit() (
     tool_bin=$(uv tool dir --bin)
     tool_dir=$(uv tool dir)
     pre_commit="$tool_bin/pre-commit"
-    if [ ! -e "$pre_commit" ] && [ ! -L "$pre_commit" ]; then
-        local python
-        python="$(brew --prefix python@3.13)/bin/python3.13"
-        uv --no-config tool install --no-build --no-python-downloads \
-            --exclude-newer '7 days' --python "$python" pre-commit
+    # A missing launcher alone does not mean the uv environment is new.
+    if [ ! -e "$pre_commit" ] && [ ! -L "$pre_commit" ] &&
+        [ ! -e "$tool_dir/pre-commit" ] && [ ! -L "$tool_dir/pre-commit" ]; then
+        uv --no-config python install --no-bin 3.13
+        uv --no-config tool install --no-build --no-python-downloads --managed-python \
+            --exclude-newer '7 days' --python 3.13 pre-commit
     fi
     if [ ! -f "$pre_commit" ] || [ ! -x "$pre_commit" ] ||
         [ ! "$pre_commit" -ef "$tool_dir/pre-commit/bin/pre-commit" ]; then
