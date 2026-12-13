@@ -34,6 +34,16 @@ worktreeは実行環境を共有します。未信頼PRのスクリプトやNeov
 
 `<formula>` などは具体名に置き換えます。Bunの変更は `package.json` と生成された `bun.lock` を確認し、レビュー済みの変更を普段のcheckoutに取り込んでから `./setup.sh` で反映します。OS標準のアップデーターも利用できます。
 
+### pkgupdでまとめて更新する
+
+[日常の使い方](usage.md#パッケージの更新)の手順で進めます。uvの `--exclude-newer '7 days'` とBunの `--minimum-release-age 604800` は候補確認と更新の両方に指定します。uvは更新時に `--no-build` を指定するため、ソースからのビルドが必要なツールは更新できない場合があります。他の管理ツールには独自の待機処理を加えていません。Homebrew、Mason、Gitの候補は公式配布元を確認し、公開日時が不明な通常更新は見送ります。
+
+Bunは候補の作成前と保存前に適用先を検査します。独自の `bunfig.toml` がある場合は上書きせず停止します。一時コピーで `bun update --lockfile-only` を実行し、変更がなければ次のツールに進みます。変更があれば差分を表示し、同じ候補に `bun audit` を実行します。監査が失敗すると処理を停止し、確認で見送ると次のツールに進みます。どちらの場合も候補は保存されません。
+
+承認後は候補の `package.json` と `bun.lock` をcheckoutに保存し、セットアップと同じ `bun install --frozen-lockfile --ignore-scripts` でLSPに反映します。保存後にインストールが失敗した場合、変更はcheckoutに残ります。原因を解消してから `./setup.sh` で再適用できます。
+
+Lazyは使用中のNeovim設定にロックを保存します。実行前に未保存の変更を確認し、更新後はdotfilesのcheckoutのルートに移動してから `git diff -- packages/bun-lsp .config/nvim/lazy-lock.json` で差分を確認します。自動コミットはしません。
+
 ### Homebrewの更新
 
 ```sh
@@ -76,7 +86,7 @@ sudo apt-get upgrade
 
 1. 移行前の `git rev-parse HEAD` を控えます。パッケージを含むホスト全体を戻す必要がある場合は、事前にシステムまたはVMのスナップショットを用意してください。
 2. 以前からあるHomebrewをそのまま使い、普段のcheckoutで変更を取り込んで `./setup.sh` を実行します。管理用のBunディレクトリにリポジトリと異なる `bunfig.toml` がある場合は、既存ファイルを保持してセットアップが止まります。自分の設定を確認して移動するか、既存設定全体の置き換えを選ぶ場合は `./setup.sh --force` で隣接バックアップに保存してください。古いHomebrewのインストールが中断していた場合は `brew list <formula>`、`brew info <formula>` で該当formulaを確認し、必要ならその対象で `brew postinstall` または `brew reinstall` を実行します。
-3. 以前の `pkgupd` は標準コマンドに置き換わりました。`readlink ~/.local/bin/pkgupd` がこのcheckoutの旧 `.local/bin/pkgupd`、または自分の旧dotfilesスナップショット内の同じファイルを明示的に指す場合に限り、`unlink ~/.local/bin/pkgupd` で旧リンクを外せます。
+3. `~/.local/bin/pkgupd` がこのcheckoutを指す場合は、そのまま使えます。リンクを外した場合は `./scripts/deploy-config.sh` で再配備し、新しいシェルで `pkgupd --help` を確認します。
 4. セットアップはuv管理のpre-commitを使います。同じuvのbinディレクトリに別のpre-commitがあれば、セットアップのエラーに従い、そのインストール元で移動・解除するか、`UV_TOOL_BIN_DIR` で別の場所を選びます。旧セットアップが設定した固定pre-commitを移すときは、`uv tool list` で所有を確認します。移行対象なら `uv tool install --reinstall --exclude-newer '7 days' --no-build pre-commit` で、旧版の制約や一時wheelへの参照を更新します。既存のPythonを切り替える必要がある場合は `--python "$(brew --prefix python@3.13)/bin/python3.13"` を追加します。個別に管理している環境の更新は別途判断してください。
 5. Neovimは `:checkhealth` と `:MasonLog`、Homebrewは `brew info <formula>` と `brew doctor` で原因を確認します。旧LSPのデータは残るため、移行後に問題があれば、信頼済みの旧設定とBun・lazy.nvimのロックを普段のcheckoutに戻して再適用できます。Masonは公式配布が残る版を選べます。HomebrewやAPTで同じ配布物が必要なら事前のスナップショットを使ってください。
 
