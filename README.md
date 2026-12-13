@@ -67,12 +67,12 @@ wsl.exe -l -q
 
    ```powershell
    $sourceConfig = Read-Host 'WSLで表示されたWindowsパス'
-   $rioDir = Join-Path $env:LOCALAPPDATA 'rio'
+   $rioDir = if ($env:RIO_CONFIG_HOME) { $env:RIO_CONFIG_HOME } else { Join-Path $env:LOCALAPPDATA 'rio' }
    [System.IO.Directory]::CreateDirectory($rioDir) | Out-Null
    [System.IO.File]::Copy($sourceConfig, (Join-Path $rioDir 'config.toml'), $false)
    ```
 
-3. [Windows側の設定](https://rioterm.com/docs/config)（`%LOCALAPPDATA%\rio\config.toml`）で `[platform.windows.shell]` の `Ubuntu-24.04` を登録名に合わせます。WSL側の `git pull` はWindows側のコピーに反映されません。
+3. [Windows側の設定](https://rioterm.com/docs/config)（既定は `%LOCALAPPDATA%\rio\config.toml`、`RIO_CONFIG_HOME` 指定時はその直下の `config.toml`）で `[platform.windows.shell]` の `Ubuntu-24.04` を登録名に合わせます。WSL側の `git pull` はWindows側のコピーに反映されません。
 4. `.wslconfig` の変更を反映する場合は、すべてのWSLセッションの作業を保存してからPowerShellで `wsl.exe --shutdown` を実行します。Windows版RioはWSLgが無効でも利用できます。WSLgも使う場合は先に `guiApplications=false` を削除してください。Rioを開き直し、目的のディストリビューションでHerdrが起動することを確認します。
 
 ## 導入後の確認
