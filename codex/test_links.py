@@ -95,8 +95,15 @@ class CodexLinks(unittest.TestCase):
         self.target.mkdir()
         (self.target / "agents").symlink_to(external)
         self.invoke("--force", success=False)
-        self.invoke(remove=True, success=False)
-        self.assertFalse(list(external.iterdir()))
+        for name in ("config.toml", "AGENTS.md"):
+            (self.target / name).symlink_to(self.source / name)
+        outside = external / "executor.toml"
+        outside.symlink_to(self.source / "agents/executor.toml")
+        self.invoke(remove=True)
+        for name in ("config.toml", "AGENTS.md"):
+            self.assertFalse((self.target / name).is_symlink())
+        self.assertTrue((self.target / "agents").is_symlink())
+        self.assertTrue(outside.is_symlink())
         self.assertFalse((self.home / "missing").exists())
         self.assertFalse((self.source / "nested").exists())
         self.assertFalse((self.source / "config.toml").is_symlink())

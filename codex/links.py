@@ -16,9 +16,8 @@ FILES = ("config.toml", "AGENTS.md", "agents/executor.toml", "agents/reviewer.to
 def check_home(home):
     if not home.is_absolute() or ".." in home.parts:
         raise ValueError("CODEX_HOME は .. を含まない絶対パスにしてください。")
-    for directory in (home, home / "agents"):
-        if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
-            raise ValueError(f"実ディレクトリを指定してください: {directory}")
+    if home.is_symlink() or (home.exists() and not home.is_dir()):
+        raise ValueError(f"実ディレクトリを指定してください: {home}")
 
     # 大文字小文字を区別しないファイルシステムでも、同一の実体を検出する。
     target = home.resolve()
@@ -36,6 +35,12 @@ def main():
     args = parser.parse_args()
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     check_home(home)
+    agents = home / "agents"
+    skip_agents = agents.is_symlink() or (agents.exists() and not agents.is_dir())
+    if skip_agents:
+        if args.action == "setup":
+            raise ValueError(f"実ディレクトリを指定してください: {agents}")
+        print(f"管理外のため配下のリンク解除をスキップ: {agents}")
     if args.action == "setup":
         for name in FILES:
             src = SOURCE / name
@@ -44,6 +49,8 @@ def main():
 
     for name in FILES:
         src, dest = SOURCE / name, home / name
+        if skip_agents and dest.parent == agents:
+            continue
         managed = dest.is_symlink() and os.readlink(dest) in (str(src), str(INVOKED_FROM / name))
         if args.action == "uninstall":
             if managed:
