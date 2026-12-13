@@ -77,9 +77,13 @@ Windows版RioからWSLの設定を直接読むと、次回起動時に `git pull
    ```
 
 3. Herdrの起動を確認できたら、同じPowerShellで `[Environment]::SetEnvironmentVariable('RIO_CONFIG_HOME', $rioDir, 'User')` を実行します。スタートメニューからの起動に反映されない場合はサインインし直します。
-4. checkoutを移動・削除する前に、PowerShellで `[Environment]::SetEnvironmentVariable('RIO_CONFIG_HOME', $null, 'User')` を実行して指定を解除するか、元の値に戻します。現在のPowerShellにも `$env:RIO_CONFIG_HOME = [Environment]::GetEnvironmentVariable('RIO_CONFIG_HOME', 'User')` で反映します。
+### Windows側のコピーに切り替える・直接参照を解除する
 
-コピー方式では、上記の手順1で取得したディレクトリの `config.toml` を[Windows側の設定先](https://rioterm.com/docs/config)（既定は `%LOCALAPPDATA%\rio`、`RIO_CONFIG_HOME` 指定時はそのディレクトリ）にコピーします。既存ファイルは先に退避してください。コピー内の登録名を合わせ、更新時は手動で再コピーします。Windows版Rioで `-lic` に続くコマンド全体を一つの引数として渡すため、外側の二重引用符は残します。
+1. 一時的に試しただけの場合も、コピー先はWSLの参照元と別のWindowsローカルディレクトリ（例 `%LOCALAPPDATA%\rio`）に決めます。`$env:RIO_CONFIG_HOME` は参照元のままの場合があります。リンク先も含めて別の場所であることを確認してから、コピー先の既存設定だけを退避し、WSLのdotfiles内の `.config/rio/config.toml` をコピーします。コピー内の登録名を合わせ、更新時は手動で再コピーします。既存のWindows設定に戻す場合はコピー不要です。
+2. PowerShellで `$localRio = Join-Path $env:LOCALAPPDATA 'rio'` を実行します。別の保存先や元の値に戻す場合はそのパスを指定します。`$env:RIO_CONFIG_HOME = $localRio` を実行し、`rio` で起動を確認してから `[Environment]::SetEnvironmentVariable('RIO_CONFIG_HOME', $localRio, 'User')` で保存します。[既定の設定先](https://rioterm.com/docs/config)に戻す場合は環境変数の値を両方とも `$null` にして解除できます。
+3. 作業を保存し、他のPowerShellやRioの起動元も開き直します。古い値が残る場合はサインインし直します。新しいPowerShellで `$env:RIO_CONFIG_HOME` がWSLのcheckoutを指していないことと、普段の起動元からRioを新規起動して設定が反映されることを確認してから、checkoutを移動・削除します。
+
+Windows版Rioで `-lic` に続くコマンド全体を一つの引数として渡すため、外側の二重引用符は残します。
 
 `.wslconfig` の変更を反映する場合は、すべてのWSLセッションの作業を保存してからPowerShellで `wsl.exe --shutdown` を実行します。Windows版RioはWSLgが無効でも利用できます。WSLgも使う場合は先に `guiApplications=false` を削除してください。Rioを開き直し、目的のディストリビューションでHerdrが起動することを確認します。
 
