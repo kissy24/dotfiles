@@ -5,7 +5,7 @@ case "$#:${1:-}" in
     0:|1:--homebrew-only) ;;
     1:--help|1:-h)
         echo 'Usage: pkgupd [--homebrew-only]'
-        echo 'Homebrew、APT、uv、Bun、Sheldon、Lazy、Masonの更新を確認します。'
+        echo 'Homebrew、APT、uv、Bun、Lazy、Masonの更新を確認します。'
         echo 'cleanup・autoclean は自動実行、autoremove は個別に確認します。'
         exit 0 ;;
     *) echo 'Usage: pkgupd [--homebrew-only]' >&2; exit 2 ;;
@@ -108,9 +108,6 @@ if confirm 'BunのLSPの更新候補を7日待機で作成し、差分と監査�
     review_bun_update
 fi
 
-if confirm 'sheldon lock --update を実行しますか？（固定revは維持）'; then
-    sheldon lock --update
-fi
 if confirm 'Lazyで候補を確認しますか？（Uで一括更新・ロック保存、qで画面を閉じ、:qaで戻る）'; then
     nvim -c 'Lazy check'
 fi

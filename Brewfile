@@ -1,5 +1,4 @@
 brew "git"
-brew "sheldon"
 brew "lazygit"
 brew "ripgrep"
 brew "gh"

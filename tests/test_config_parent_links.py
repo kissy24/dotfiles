@@ -42,7 +42,7 @@ class ParentLinkTests(unittest.TestCase):
         self.paths = subprocess.check_output(['bash', '-c', 'source "$1"; managed_dotfile_paths', '_', str(LIB)], text=True).splitlines()
         for name in self.paths:
             path = self.repo / name
-            if name in {'.config/nvim', '.config/sheldon', '.config/lazygit'}:
+            if name in {'.config/nvim', '.config/lazygit'}:
                 path = path / 'init.txt'
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('committed config\n')

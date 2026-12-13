@@ -12,7 +12,7 @@ target_home="$TMP_ROOT/home"
 while IFS= read -r path; do
     mkdir -p "$(dirname "$fixture_repo/$path")"
     case "$path" in
-        .config/nvim|.config/sheldon|.config/lazygit)
+        .config/nvim|.config/lazygit)
             mkdir -p "$fixture_repo/$path" ;;
         *) printf 'managed\n' > "$fixture_repo/$path" ;;
     esac
@@ -30,6 +30,7 @@ chmod 600 "$target_home/.config/gh/hosts.yml"
 ln -s missing-relative-target "$target_home/.zshenv"
 # Retired configurations are unmanaged, even when linked to this repository.
 ln -s "$fixture_repo/.tmux.conf" "$target_home/.tmux.conf"
+ln -s "$fixture_repo/.config/sheldon" "$target_home/.config/sheldon"
 
 create_symlinks "$fixture_repo" "$target_home" 0 >/dev/null
 test "$target_home/.local/bin/pkgupd" -ef "$fixture_repo/.local/bin/pkgupd"
@@ -76,6 +77,7 @@ grep -qx 'local auth sentinel' "$target_home/.config/gh/hosts.yml"
 grep -qx 'original shell' "$target_home"/.zshrc.backup-*/original
 
 # Setup and uninstall must leave retired configurations untouched.
+test "$(readlink "$target_home/.config/sheldon")" = "$fixture_repo/.config/sheldon"
 test "$(readlink "$target_home/.tmux.conf")" = "$fixture_repo/.tmux.conf"
 test ! -L "$target_home/.local/bin/pkgupd"
 

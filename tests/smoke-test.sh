@@ -83,7 +83,6 @@ echo "Checking CLI startup..."
 git --version >/dev/null
 lazygit --version >/dev/null
 gh --version >/dev/null
-sheldon source >/dev/null
 
 echo "Checking the Zsh prompt..."
 ZDOTDIR="$TMP_ROOT" zsh -df tests/test-zsh-prompt.zsh "$TMP_ROOT"

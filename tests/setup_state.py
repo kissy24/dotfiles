@@ -39,11 +39,6 @@ plugins = {p.name: command("git", "-C", p, "rev-parse", "HEAD") for p in lazy.it
 for name, spec in json.loads(lock.read_bytes()).items():
     if plugins.get(name) != spec["commit"]:
         raise ValueError(f"{name} differs from its lock")
-sheldon = Path(os.environ.get("SHELDON_DATA_DIR") or data / "sheldon")
-shell_plugins = {str(p.parent.relative_to(sheldon)): command("git", "-C", p.parent, "rev-parse", "HEAD")
-                 for p in (sheldon / "repos").rglob(".git")}
-if not shell_plugins:
-    raise ValueError("Missing installed Sheldon plugins")
 
 lsp = data / "dotfiles-lsp"
 mason = nvim / "mason"
@@ -63,6 +58,6 @@ if (lsp / "node_modules/.bin/typescript-language-server").exists():
 
 print(json.dumps({
     "links": links, "backups": backups, "hooks": hooks,
-    "nvim_heads": plugins, "sheldon_heads": shell_plugins, "mason_receipts": mason_servers,
+    "nvim_heads": plugins, "mason_receipts": mason_servers,
     "brew_versions": sorted(command("brew", "list", "--versions").splitlines()),
 }, sort_keys=True, indent=2))

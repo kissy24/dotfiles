@@ -9,7 +9,6 @@ on:
     paths:
       - Brewfile
       - .config/nvim/**
-      - .config/sheldon/**
       - .github/workflows/**
       - .pre-commit-config.yaml
       - scripts/check-dependency-eol.sh
