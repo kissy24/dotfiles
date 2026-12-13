@@ -45,6 +45,7 @@ chmod +x "$tmp/bin/"*
 run_setup() {
     env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" FIXTURE_ROOT="$root" \
         XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/unmanaged" WSL_CONFIG_DEST="$tmp/.wslconfig" DOTFILES_TEST_WSL=1 \
+        XDG_STATE_HOME="$tmp/state" CODEX_HOME="${SETUP_TEST_CODEX_HOME:-}" \
         GITHUB_TOKEN=test GH_TOKEN=test APT_CALLS="$tmp/apt-calls" BUNDLE_STATUS="$BUNDLE_STATUS" \
         HOMEBREW_BUNDLE_INSTALL_CLEANUP=1 HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP=1 \
         "$root/setup.sh" "$@" > "$tmp/setup.log" 2>&1
@@ -74,6 +75,8 @@ grep -Fq 'bunfig.toml' "$tmp/setup.log"
 cmp "$tmp/custom-bunfig" "$lsp/bunfig.toml"
 grep -qx 'old manifest' "$lsp/package.json"
 grep -qx 'old lock' "$lsp/bun.lock"
+test ! -e "$tmp/home/.codex"
+test ! -L "$tmp/home/.codex"
 
 status=0
 BUNDLE_STATUS=0 run_setup --force || status=$?
@@ -82,6 +85,8 @@ cmp "$tmp/custom-bunfig" "$lsp"/bunfig.toml.backup-*/original
 for file in bunfig.toml package.json bun.lock; do
     cmp "$root/packages/bun-lsp/$file" "$lsp/$file"
 done
+test ! -e "$tmp/home/.codex"
+test ! -L "$tmp/home/.codex"
 echo 'Package setup limits updates, scopes credentials, and stops before deployment on failure.'
 
 # A temporary PATH entry must never become the interpreter for permanent hooks.
@@ -112,5 +117,19 @@ grep -Fq 'Expected uv-managed pre-commit' "$tmp/setup.log"
 test "$tmp/home/bin/pre-commit" -ef "$tmp/bin/pre-commit"
 unlink "$tmp/home/bin/pre-commit"
 ln -s "$tmp/home/tools/pre-commit/bin/pre-commit" "$tmp/home/bin/pre-commit"
-BUNDLE_STATUS=0 run_setup
-grep -Fxq 'install --hook-type pre-commit --hook-type commit-msg --install-hooks' "$tmp/home/installed-hooks"
+
+# Successful setup leaves Codex configuration alone, including with --force.
+codex_home="$tmp/codex"
+mkdir -p "$codex_home"
+printf 'personal config\n' > "$codex_home/config.toml"
+legacy_codex_link="$root/codex/AGENTS.md"
+ln -s "$legacy_codex_link" "$codex_home/AGENTS.md"
+for option in '' --force; do
+    BUNDLE_STATUS=0 SETUP_TEST_CODEX_HOME="$codex_home" run_setup ${option:+"$option"}
+    test "$tmp/home/.zshrc" -ef "$root/.zshrc"
+    test ! -L "$codex_home/config.toml"
+    grep -qx 'personal config' "$codex_home/config.toml"
+    test "$(readlink "$codex_home/AGENTS.md")" = "$legacy_codex_link"
+    test -z "$(find "$codex_home" -mindepth 1 -maxdepth 1 ! -name config.toml ! -name AGENTS.md -print)"
+    grep -Fxq 'install --hook-type pre-commit --hook-type commit-msg --install-hooks' "$tmp/home/installed-hooks"
+done

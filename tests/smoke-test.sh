@@ -119,24 +119,6 @@ test "$(rg --no-filename '^beta$' "$TMP_ROOT/search.txt")" = "beta"
 echo "Checking fzf filtering..."
 test "$(printf 'apple\nbanana\n' | fzf --filter=banana)" = "banana"
 
-echo "Checking Codex model and role configuration..."
-bun -e '
-    import assert from "node:assert/strict";
-    import config from "./codex/config.toml";
-    import executor from "./codex/agents/executor.toml";
-    import reviewer from "./codex/agents/reviewer.toml";
-    assert.equal(config.model, "gpt-6.3-astra");
-    assert.equal(config.model_reasoning_effort, "medium");
-    assert.equal(config.agents.enabled, true);
-    assert.equal(config.agents.max_concurrent_threads_per_session, 3);
-    assert.equal(config.agents.default_subagent_model, "gpt-6.2-sol");
-    assert.equal(config.agents.default_subagent_reasoning_effort, "medium");
-    for (const [name, role] of Object.entries({ executor, reviewer })) {
-        assert.equal(role.name, name);
-        assert.ok(role.description.trim() && role.developer_instructions.trim());
-    }
-'
-
 echo "Checking Herdr configuration and session lifecycle..."
 mkdir -p "$TMP_ROOT/config/herdr" "$TMP_ROOT/project"
 cp "$PWD/.config/herdr/config.toml" "$HERDR_TEST_CONFIG"

@@ -115,33 +115,39 @@ remove_symlinks "$fixture_repo" "$external_home" >/dev/null
 test "$(readlink "$external_home/.config/gh")" = "$TMP_ROOT/other-gh"
 grep -qx 'external config' "$TMP_ROOT/other-gh/config.yml"
 
-# The retired package removal option must fail before touching configuration.
+# Retired options must fail before touching dotfiles, Codex, or Windows configuration.
 cancel_home="$TMP_ROOT/cancel"
-mkdir -p "$cancel_home"
+codex_home="$TMP_ROOT/codex-home"
+legacy_codex_link="$REPO_ROOT/codex/AGENTS.md"
+mkdir -p "$cancel_home" "$codex_home"
 ln -s "$REPO_ROOT/.zshrc" "$cancel_home/.zshrc"
+ln -s "$legacy_codex_link" "$codex_home/AGENTS.md"
 cp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
-status=0
-HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" \
-    "$REPO_ROOT/uninstall.sh" --packages > "$TMP_ROOT/uninstall.log" 2>&1 || status=$?
-test "$status" -eq 2
-test -L "$cancel_home/.zshrc"
-cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
-HOME="$cancel_home" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" \
-    "$REPO_ROOT/uninstall.sh"
-test ! -L "$cancel_home/.zshrc"
-cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
 
-# Codex-only uninstall leaves other managed links and Windows configuration untouched.
-codex_only_home="$TMP_ROOT/codex-only"
-codex_only_home_codex="$codex_only_home/.codex"
-mkdir -p "$codex_only_home_codex"
-ln -s "$REPO_ROOT/.zshrc" "$codex_only_home/.zshrc"
-ln -s "$REPO_ROOT/codex/AGENTS.md" "$codex_only_home_codex/AGENTS.md"
-cp "$REPO_ROOT/.wslconfig" "$codex_only_home/.wslconfig"
-HOME="$codex_only_home" CODEX_HOME="$codex_only_home_codex" \
-    WSL_CONFIG_DEST="$codex_only_home/.wslconfig" "$REPO_ROOT/uninstall.sh" --codex-only
-test -L "$codex_only_home/.zshrc"
-test ! -L "$codex_only_home_codex/AGENTS.md"
-cmp "$REPO_ROOT/.wslconfig" "$codex_only_home/.wslconfig"
+run_uninstall() {
+    HOME="$cancel_home" XDG_DATA_HOME="$TMP_ROOT/data" XDG_STATE_HOME="$TMP_ROOT/state" \
+        DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$cancel_home/.wslconfig" "$REPO_ROOT/uninstall.sh" "$@"
+}
+
+for option in --packages --codex-only; do
+    status=0
+    CODEX_HOME="$codex_home" run_uninstall "$option" > "$TMP_ROOT/uninstall.log" 2>&1 || status=$?
+    test "$status" -eq 2
+    test "$(readlink "$cancel_home/.zshrc")" = "$REPO_ROOT/.zshrc"
+    test "$(readlink "$codex_home/AGENTS.md")" = "$legacy_codex_link"
+    cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
+done
+
+# Ordinary uninstall leaves existing Codex links alone and does not create a default home.
+CODEX_HOME="$codex_home" run_uninstall
+test ! -L "$cancel_home/.zshrc"
+test "$(readlink "$codex_home/AGENTS.md")" = "$legacy_codex_link"
+cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
+ln -s "$REPO_ROOT/.zshrc" "$cancel_home/.zshrc"
+unset CODEX_HOME
+run_uninstall
+test ! -L "$cancel_home/.zshrc"
+test ! -e "$cancel_home/.codex"
+test ! -L "$cancel_home/.codex"
 
 echo "Dotfile backup, migration, and uninstall tests passed."

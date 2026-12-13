@@ -76,8 +76,12 @@ jobs:
           mkdir -p "$legacy"
           printf 'old LSP installation\n' > "$legacy/original"
           ./setup.sh --force
+          test ! -e "$CODEX_HOME"
+          test ! -L "$CODEX_HOME"
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-first.json"
           ./setup.sh --force
+          test ! -e "$CODEX_HOME"
+          test ! -L "$CODEX_HOME"
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-second.json"
           diff -u "$RUNNER_TEMP/setup-first.json" "$RUNNER_TEMP/setup-second.json"
           git diff --exit-code -- .config/nvim/lazy-lock.json
@@ -96,6 +100,14 @@ jobs:
               tomllib.loads(Path(filename).read_text())
           '
           ./tests/smoke-test.sh --after-setup
+
+      - name: Test standalone Codex configuration in a temporary home
+        if: hashFiles('codex/**') != ''
+        shell: bash
+        run: |
+          bash -n codex/setup.sh
+          bash -n codex/uninstall.sh
+          "$(brew --prefix python@3.13)/bin/python3.13" -I codex/test_links.py
 
       - name: Run repository checks
         shell: bash
@@ -123,6 +135,7 @@ jobs:
           test ! -L "$HOME/.zshrc"
           test ! -L "$HOME/.config/nvim"
           test ! -L "$HOME/.config/gh/config.yml"
-          test ! -L "$CODEX_HOME/config.toml"
+          test ! -e "$CODEX_HOME"
+          test ! -L "$CODEX_HOME"
           test -x .git/hooks/pre-commit
           brew bundle check --no-upgrade

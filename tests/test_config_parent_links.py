@@ -40,18 +40,12 @@ class ParentLinkTests(unittest.TestCase):
         self.repo.mkdir()
         self.home.mkdir()
         self.paths = subprocess.check_output(['bash', '-c', 'source "$1"; managed_dotfile_paths', '_', str(LIB)], text=True).splitlines()
-        self.codex_paths = subprocess.check_output(
-            ['bash', '-c', 'source "$1"; managed_codex_paths', '_', str(LIB)], text=True).splitlines()
         for name in self.paths:
             path = self.repo / name
             if name in {'.config/nvim', '.config/wezterm', '.config/sheldon', '.config/lazygit'}:
                 path = path / 'init.txt'
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('committed config\n')
-        for name in self.codex_paths:
-            path = self.repo / 'codex' / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('committed Codex config\n')
         for name in ('gh/hosts.yml', 'nvim/local-only.lua', 'personal/settings.json', 'herdr/runtime.log'):
             path = self.repo / '.config' / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -61,12 +55,10 @@ class ParentLinkTests(unittest.TestCase):
         (self.repo / 'external.txt').write_text('external target\n')
         (self.repo / '.config/personal/relative').symlink_to('../../external.txt')
         self.data = self.home / 'data'
-        self.codex_home = self.root / 'Codex home'
-        self.codex_home.mkdir()
 
     def shell(self, function, force=0, root=None):
-        env = dict(os.environ, XDG_DATA_HOME=str(self.data), CODEX_HOME=str(self.codex_home),
-                   PYTHONDONTWRITEBYTECODE='1')
+        env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.data), PYTHONDONTWRITEBYTECODE='1')
+        env.pop('CODEX_HOME', None)
         arguments = [str(root or self.repo), str(self.home)]
         if function != 'remove_symlinks':
             arguments.append(str(force))

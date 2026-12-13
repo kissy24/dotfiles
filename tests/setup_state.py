@@ -19,11 +19,8 @@ def digest(path):
 
 
 managed = command("bash", "-c", 'source scripts/lib/dotfiles.sh; managed_dotfile_paths').splitlines()
-codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
-codex_managed = command("bash", "-c", 'source scripts/lib/dotfiles.sh; managed_codex_paths').splitlines()
 links = {}
 destinations = [(home / name, root / name) for name in managed]
-destinations.extend((codex / name, root / "codex" / name) for name in codex_managed)
 for dest, source in destinations:
     links[str(dest)] = os.readlink(dest)
     if not dest.samefile(source):
