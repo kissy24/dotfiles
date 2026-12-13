@@ -119,6 +119,17 @@ test "$(rg --no-filename '^beta$' "$TMP_ROOT/search.txt")" = "beta"
 echo "Checking fzf filtering..."
 test "$(printf 'apple\nbanana\n' | fzf --filter=banana)" = "banana"
 
+echo "Checking Rio key bindings..."
+bun -e '
+    import assert from "node:assert/strict";
+    import config from "./.config/rio/config.toml";
+    const keys = config.bindings.keys;
+    for (const key of ["c", "v"]) {
+        assert.ok(!keys.some(b => b.key.toLowerCase() === key && b.with?.trim().toLowerCase() === "control"));
+    }
+    assert.equal(keys.find(b => b.key === "t" && b.with === "super")?.esc, "\x02c");
+'
+
 echo "Checking Herdr configuration and session lifecycle..."
 mkdir -p "$TMP_ROOT/config/herdr" "$TMP_ROOT/project"
 cp "$PWD/.config/herdr/config.toml" "$HERDR_TEST_CONFIG"

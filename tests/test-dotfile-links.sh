@@ -19,6 +19,9 @@ while IFS= read -r path; do
 done < <(managed_dotfile_paths)
 
 mkdir -p "$target_home/.config/nvim" "$target_home/.config/gh"
+mkdir -p "$target_home/.config/rio"
+printf 'local rio config\n' > "$target_home/.config/rio/config.toml"
+printf 'local theme\n' > "$target_home/.config/rio/theme.toml"
 printf 'original shell\n' > "$target_home/.zshrc"
 printf 'original editor\n' > "$target_home/.config/nvim/init.lua"
 printf 'local gh config\n' > "$target_home/.config/gh/config.yml"
@@ -30,6 +33,7 @@ ln -s "$fixture_repo/.tmux.conf" "$target_home/.tmux.conf"
 
 create_symlinks "$fixture_repo" "$target_home" 0 >/dev/null
 test "$target_home/.local/bin/pkgupd" -ef "$fixture_repo/.local/bin/pkgupd"
+grep -qx 'local rio config' "$target_home/.config/rio/config.toml"
 test ! -L "$target_home/.zshrc"
 grep -qx 'original shell' "$target_home/.zshrc"
 grep -qx 'original editor' "$target_home/.config/nvim/init.lua"
@@ -43,6 +47,8 @@ grep -qx 'original shell' "$target_home"/.zshrc.backup-*/original
 grep -qx 'original editor' "$target_home"/.config/nvim.backup-*/original/init.lua
 grep -qx 'local gh config' "$target_home"/.config/gh/config.yml.backup-*/original
 test "$(readlink "$target_home"/.zshenv.backup-*/original)" = missing-relative-target
+grep -qx 'local rio config' "$target_home"/.config/rio/config.toml.backup-*/original
+test "$(readlink "$target_home/.config/rio/config.toml")" = "$fixture_repo/.config/rio/config.toml"
 test ! -L "$target_home/.config/gh"
 test "$(readlink "$target_home/.config/gh/config.yml")" = "$fixture_repo/.config/gh/config.yml"
 grep -qx 'local auth sentinel' "$target_home/.config/gh/hosts.yml"
@@ -63,6 +69,8 @@ grep -qx 'second shell' "$target_home"/.zshrc.backup-*/original
 
 remove_symlinks "$fixture_repo" "$target_home" >/dev/null
 test ! -L "$target_home/.zshrc"
+test ! -L "$target_home/.config/rio/config.toml"
+grep -qx 'local theme' "$target_home/.config/rio/theme.toml"
 test ! -e "$target_home/.config/gh/config.yml"
 grep -qx 'local auth sentinel' "$target_home/.config/gh/hosts.yml"
 grep -qx 'original shell' "$target_home"/.zshrc.backup-*/original

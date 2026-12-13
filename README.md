@@ -1,6 +1,6 @@
 # Dotfiles
 
-macOS・Ubuntu/WSL向けの個人開発環境です。WezTermからHerdrの永続セッションを開き、ZshとNeovimで作業します。共通CLIとGoはHomebrew、Ubuntuの前提ツールはAPT、Neovimの言語サーバーはBunとMason、pre-commitはuvで管理します。
+macOS・Ubuntu/WSL向けの個人開発環境です。RioまたはWezTermからHerdrの永続セッションを開き、ZshとNeovimで作業します。共通CLIとGoはHomebrew、Ubuntuの前提ツールはAPT、Neovimの言語サーバーはBunとMason、pre-commitはuvで管理します。
 
 - [パッケージの追加・削除・更新](docs/maintenance.md#パッケージの追加削除更新)
 - [プラグインの更新とバージョン指定](docs/maintenance.md#プラグインの更新とバージョン指定)
@@ -15,10 +15,10 @@ macOS・Ubuntu/WSL向けの個人開発環境です。WezTermからHerdrの永�
 
 | 環境 | 自分で用意するもの |
 | --- | --- |
-| 共通 | Git、インターネット接続、公式Homebrew。WezTermとフォント `HackGen Console NF` は端末を表示するOSにインストール |
+| 共通 | Git、インターネット接続、公式Homebrew。RioまたはWezTermとフォント `HackGen Console NF` は端末を表示するOSにインストール |
 | macOS | Zsh、Xcode Command Line Tools（`xcode-select --install`） |
 | Ubuntu | `apt-get` と `sudo` が使えるx86_64／arm64環境。Homebrewの導入に必要なパッケージを下記の手順で先に用意 |
-| WSL | 上記Linux環境に加えてWindows版WezTerm。PowerShellの `wsl.exe -l -q` で対象の登録名を確認 |
+| WSL | 上記Linux環境に加えてWindows版RioまたはWezTerm。PowerShellの `wsl.exe -l -q` で対象の登録名を確認 |
 
 Homebrewは [公式の導入手順](https://docs.brew.sh/Installation) に従って先に導入し、インストーラーが表示する `brew shellenv` の手順を実行してください。Ubuntuで前提ツールがなければ、先に `sudo apt-get update` と `sudo apt-get install build-essential procps curl file git` を実行します。Zshなど、このリポジトリが使う追加の前提ツールはセットアップが導入します。
 
@@ -44,6 +44,12 @@ cd dotfiles
 `./setup.sh` はBrewfileとUbuntuの前提パッケージを適用し、設定・LSP・プラグイン・Git hookを準備します。失敗した場合は表示された段階を確認し、原因を解消して同じコマンドを再実行してください。Homebrewは導入済みformulaの通常更新を省きますが、新しいformulaが必要とする依存を更新することがあります。初回導入の依存にも適用される待機の範囲は[保守手順](docs/maintenance.md#依存関係の公開後待機)を参照してください。
 
 CLIを導入済みで設定リンクだけ作りたい場合は `./scripts/deploy-config.sh` を使います。
+
+### Rioの設定
+
+`./setup.sh` と `./scripts/deploy-config.sh` は [Rioの設定](.config/rio/config.toml) を `~/.config/rio/config.toml` にリンクします。既存の設定や親ディレクトリがリンクの場合の扱いは[導入前の注意事項](#導入前に確認すること)に従います。Rio本体は別途用意します。`Ctrl+C` と `Ctrl+V` はシェルやアプリに渡し、コピー・貼り付けにはmacOSで `Cmd+C` / `Cmd+V`、Windows・Linuxで `Ctrl+Shift+C` / `Ctrl+Shift+V` を使います。
+
+Windows版RioからWSLを開く場合は、Windows側の [Rio設定](https://rioterm.com/docs/config)（`%LOCALAPPDATA%\rio\config.toml`）に内容を反映し、`[platform.windows.shell]` の `Ubuntu-24.04` を登録名に合わせます。既存の設定は先に退避してください。WSL側のリンクや更新はWindows側のコピーには反映されません。
 
 ### Windows版WezTermからWSLを開く
 
@@ -74,7 +80,7 @@ Codexを使う端末だけで `./codex/setup.sh` を実行します。解除は 
 
 checkoutで `./uninstall.sh` を実行すると、管理対象のリンクを解除します。WSLではWindows側の `.wslconfig` も、このディストリビューションで配備したパスとSHA256の記録に一致する場合だけ削除します。既存の同内容ファイル、編集済みファイル、旧版で配備した記録のないファイルは保持します。パッケージとバックアップは残ります。
 
-- **以前の設定へ戻す**には、該当するバックアップ内の `original` を元のパスへ移動します。復元先にファイルが残っていれば先に退避してください。複数のバックアップがあれば復元したいものを選びます。Windowsに手動で置いた `.wezterm.lua` も、必要に応じて以前の設定へ戻してください。
+- **以前の設定へ戻す**には、該当するバックアップ内の `original` を元のパスへ移動します。復元先にファイルが残っていれば先に退避してください。複数のバックアップがあれば復元したいものを選びます。Windowsに手動で置いたRioの `config.toml` やWezTermの `.wezterm.lua` も、必要に応じて以前の設定へ戻してください。
 - **パッケージやGit hookも解除する**場合は、[パッケージの削除手順](docs/maintenance.md#パッケージの追加削除更新)で対象を選びます。checkoutに追加したhookは `pre-commit uninstall --hook-type pre-commit --hook-type commit-msg` で解除できます。
 
 [MIT License](LICENSE)

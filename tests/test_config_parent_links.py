@@ -112,7 +112,7 @@ class ParentLinkTests(unittest.TestCase):
         self.assertTrue((self.home / '.config').is_symlink())
 
     def test_unrelated_and_nested_parent_links_are_never_followed(self):
-        for parent in ('.config', '.config/herdr', '.config/gh', '.local/bin'):
+        for parent in ('.config', '.config/herdr', '.config/rio', '.config/gh', '.local/bin'):
             with self.subTest(parent=parent):
                 self.home = self.root / parent.replace('/', '_')
                 self.home.mkdir()
