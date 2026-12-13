@@ -5,10 +5,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
 mkdir -p "$tmp/bin" "$repo/scripts" "$repo/.github/workflows" \
-    "$repo/.config/nvim/lua/"{base,plugins} "$repo/.config/sheldon"
+    "$repo/.config/nvim/lua/"{base,plugins}
 cp "$root/scripts/check-dependency-eol.sh" "$repo/scripts/"
 printf '  - repo: https://github.com/example/hook\n' > "$repo/.pre-commit-config.yaml"
-printf 'github = "example/shell-plugin"\n' > "$repo/.config/sheldon/plugins.toml"
 printf 'local lazyrepo = "https://github.com/example/lazy.nvim.git"\n' > "$repo/.config/nvim/lua/base/lazy.lua"
 printf '    "example/nvim-plugin",\n' > "$repo/.config/nvim/lua/plugins/test.lua"
 printf '  - uses: example/action@deadbeef\n' > "$repo/.github/workflows/test.yml"
@@ -73,6 +72,6 @@ for expected in 'Homebrew/install is archived' 'Homebrew/brew is disabled' \
     grep -Fq "ERROR: $expected" "$tmp/out"
 done
 grep -Fxq 'OK: healthy' "$tmp/out"
-for name in hook shell-plugin lazy.nvim nvim-plugin action; do
+for name in hook lazy.nvim nvim-plugin action; do
     grep -Fxq "OK: example/$name" "$tmp/out"
 done

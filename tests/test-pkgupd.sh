@@ -64,12 +64,12 @@ case "$call" in
     'bun install --frozen-lockfile --ignore-scripts')
         test . -ef "$XDG_DATA_HOME/dotfiles-lsp"
         for file in package.json bun.lock bunfig.toml; do cmp "$file" "$BUN_PROJECT/$file"; done ;;
-    'sheldon lock --update'|'nvim -c Lazy check'|'nvim -c MasonUpdate -c Mason') ;;
+    'nvim -c Lazy check'|'nvim -c MasonUpdate -c Mason') ;;
     *) printf 'Unexpected command: %s\n' "$call" >&2; exit 99 ;;
 esac
 MOCK
 chmod +x "$tmp/bin/manager"
-for tool in uname brew apt apt-get sudo uv bun sheldon nvim; do
+for tool in uname brew apt apt-get sudo uv bun nvim; do
     ln -s manager "$tmp/bin/$tool"
 done
 
@@ -126,13 +126,13 @@ expect_original_bun_files
 
 # A candidate with no changes skips audit and the apply prompt.
 BUN_UPDATE_CHANGES=0 run_pkgupd <<< "$generate_bun_candidate"$'\ny'
-expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'sheldon lock --update'
+expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'nvim -c Lazy check'
 expect_no_bun_apply_prompt
 expect_original_bun_files
 
 # Declining the audited candidate leaves both managed projects untouched.
 run_pkgupd <<< "$generate_bun_candidate"$'\nn\ny'
-expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'bun audit' 'sheldon lock --update'
+expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'bun audit' 'nvim -c Lazy check'
 grep -Fq '+{"name":"mocked-manifest-change"}' "$tmp/output"
 grep -Fq '+mocked-lock-change' "$tmp/output"
 grep -Fq '監査済みの変更を保存してLSPに適用しますか？' "$tmp/output"
@@ -178,12 +178,12 @@ expect_no_bun_apply_prompt
 expect_original_bun_files
 
 # Approve upgrades while declining orphan removal, then opt into the other managers.
-run_pkgupd <<< $'Y\nn\ny\nn\ny\ny\ny\ny\ny\ny'
+run_pkgupd <<< $'Y\nn\ny\nn\ny\ny\ny\ny\ny'
 expect_calls "${brew_preview[@]}" 'brew upgrade' "${brew_cleanup[@]}" \
     "${apt_preview[@]}" 'sudo apt-get upgrade' "${apt_cleanup[@]}" \
     "$uv_preview" 'uv tool upgrade --all --no-build --exclude-newer 7 days' \
     "$bun_update" 'bun audit' 'bun install --frozen-lockfile --ignore-scripts' \
-    'sheldon lock --update' 'nvim -c Lazy check' 'nvim -c MasonUpdate -c Mason'
+    'nvim -c Lazy check' 'nvim -c MasonUpdate -c Mason'
 grep -Fq 'fixture/jammy 2.0' "$tmp/output"
 grep -Fq 'unused-apt' "$tmp/output"
 grep -Fxq '{"name":"mocked-manifest-change"}' "$bun_project/package.json"

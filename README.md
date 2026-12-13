@@ -9,7 +9,7 @@ macOS・Ubuntu/WSL向けの個人開発環境です。RioからHerdrの永続セ
 
 ## 日常の更新
 
-日常の更新には [`pkgupd`](docs/usage.md#パッケージの更新) を使います。Homebrew、Ubuntu/WSLのAPT、uv、Bun、Sheldon、Lazy、Masonを順に確認します。BunのLSPは差分と監査結果を確認してから適用します。旧版・キャッシュは自動整理し、不要な依存の削除は別途確認します。リンクがない場合はcheckoutで `./scripts/deploy-config.sh` を実行してください。
+日常の更新には [`pkgupd`](docs/usage.md#パッケージの更新) を使います。Homebrew、Ubuntu/WSLのAPT、uv、Bun、Lazy、Masonを順に確認します。BunのLSPは差分と監査結果を確認してから適用します。旧版・キャッシュは自動整理し、不要な依存の削除は別途確認します。リンクがない場合はcheckoutで `./scripts/deploy-config.sh` を実行してください。
 
 ## 導入前に確認すること
 
@@ -24,11 +24,13 @@ Homebrewは [公式の導入手順](https://docs.brew.sh/Installation) に従っ
 
 CIではApple SiliconのmacOSとUbuntuのx86_64・arm64を検証します。HomebrewはIntel向けの新しいbottleの提供を終了しており、formulaがソースビルドになる場合があります。SonomaはHomebrewの公式サポート範囲外です。利用できる環境はHomebrewのサポートに従います。[Homebrewのサポート範囲](https://docs.brew.sh/Support-Tiers)
 
+Zshは外部プラグインを使いません。入力中の履歴候補と構文の色分けはなくなります。履歴検索は `Ctrl-R`、補完は `Tab` を使えます。[Sheldonからの移行](docs/maintenance.md#sheldonからの移行)
+
 **既存環境で実行する場合**は、[移行手順](docs/maintenance.md#移行とトラブルシューティング)と次の動作を確認してください。
 
 - `~/.zshrc`、`~/.zshenv`、`~/.config` 配下のアプリ設定をcheckoutへ直接リンクします。checkoutを残して使ってください。編集、`git pull`、ブランチ切替はアプリが設定を読み直した時点で日常環境に反映されます。
 - 通常の `./setup.sh`、`./scripts/deploy-config.sh`、`./uninstall.sh`、`pkgupd` はCodex設定を配備・解除しません。`--force` を使っても同じです。Codexを使わない端末で追加操作は不要です。旧版で設定をリンク済みの場合は[専用手順](codex/README.md)を確認してください。
-- 既存の独自設定はスキップします。Neovim・Sheldonが独自設定を使う場合は、そのプラグイン初期化もスキップします。置き換えるには `./setup.sh --force` を選びます。元の設定は同じ親ディレクトリの `<元の名前>.backup-<日時>.<ランダム文字列>/original` に退避します。親がリンクのパスは `--force` でも保持します。[旧管理リンクの移行](docs/maintenance.md#設定の変更と配備)
+- 既存の独自設定はスキップします。Neovimが独自設定を使う場合は、そのプラグイン初期化もスキップします。置き換えるには `./setup.sh --force` を選びます。元の設定は同じ親ディレクトリの `<元の名前>.backup-<日時>.<ランダム文字列>/original` に退避します。親がリンクのパスは `--force` でも保持します。[旧管理リンクの移行](docs/maintenance.md#設定の変更と配備)
 - セットアップはCLI、言語サーバー、Git hookも導入します。WSLでWindows連携が使える場合は、Windows側の `%USERPROFILE%\.wslconfig` に `guiApplications=false` を設定したファイルをコピーします。反映するとそのWindowsユーザーのWSL 2環境でLinux GUIが使えなくなります。異なる内容の既存ファイルは既定で保持し、`--force` 時は全体を退避して置き換えます。
 
 ## インストール

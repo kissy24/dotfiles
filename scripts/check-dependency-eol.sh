@@ -44,8 +44,6 @@ collect_github_repositories() {
         printf '%s\n' Homebrew/install Homebrew/brew pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman golang/tools mason-org/mason-registry raphamorim/rio
         sed -nE "s/^[[:space:]]*[{'\"]?[[:space:]]*['\"]([[:alnum:]_.-]+\/[[:alnum:]_.-]+)['\"].*/\1/p" \
             "$REPO_ROOT"/.config/nvim/lua/plugins/*.lua
-        sed -nE 's/.*github[[:space:]]*=[[:space:]]*"([[:alnum:]_.-]+\/[[:alnum:]_.-]+)".*/\1/p' \
-            "$REPO_ROOT/.config/sheldon/plugins.toml"
         sed -nE 's#.*https://github\.com/([[:alnum:]_.-]+/[[:alnum:]_.-]+)(\.git)?.*#\1#p' \
             "$REPO_ROOT/.pre-commit-config.yaml" \
             "$REPO_ROOT/.config/nvim/lua/base/lazy.lua"

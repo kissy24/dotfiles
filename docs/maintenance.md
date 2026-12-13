@@ -85,7 +85,6 @@ sudo apt-get upgrade
 | 対象 | 操作 |
 | --- | --- |
 | Neovim | [プラグイン設定](../.config/nvim/lua/plugins/)で追加・削除する。更新対象の公式リポジトリを確認し、隔離環境の `:Lazy update <plugin>` で [lazy-lock.json](../.config/nvim/lazy-lock.json) を更新する。生成されたSHAを確認し、取り込み後は `./setup.sh` のプラグイン復元で適用する。既にすべて導入済みのプラグインには `:Lazy restore` も使える |
-| Sheldon | [plugins.toml](../.config/sheldon/plugins.toml)で追加・削除し、更新または版の固定は公式リポジトリの `rev` を変えて `sheldon lock` を実行する。次のシェル起動で反映される |
 | GitHub Actions・Git hook | 公式配布元の完全なコミットSHAを各workflowまたは [.pre-commit-config.yaml](../.pre-commit-config.yaml) に記載する。ローカルでは `pre-commit run --all-files`、PRではCIを確認する |
 
 ## 移行とトラブルシューティング
@@ -100,13 +99,21 @@ WezTermの設定は管理対象から外れました。アプリや個人用の�
 
 [以前の個人設定に戻す手順](../README.md#アンインストールと復元)も参照してください。WSLのWindows側設定は、作業を保存してから `wsl.exe --shutdown` で反映します。
 
+### Sheldonからの移行
+
+更新後、新しいZshで起動エラーがないことを確認します。`zsh-autosuggestions` と `zsh-syntax-highlighting` は読み込みません。独自の設定でもSheldonを使っていなければ、Homebrewで導入した本体は `HOMEBREW_NO_AUTOREMOVE=1 brew uninstall sheldon` で削除できます。個人設定や取得済みのプラグインは自動削除しません。
+
+- `~/.config` 自体がcheckoutへのリンクなら、リンクの解除は不要です。
+- `~/.config` が実ディレクトリで、`readlink ~/.config/sheldon` が旧checkoutの `.config/sheldon` を指す場合だけ、不要なリンクを `unlink ~/.config/sheldon` で外せます。個人のディレクトリや別のリンクは残してください。
+- 復旧するには、移行前のリビジョンに戻して `./setup.sh` を実行し、新しいZshを開きます。
+
 ## 依存関係の公開後待機
 
 | 管理先 | 通常の確認と待機の範囲 |
 | --- | --- |
 | Bun | [bunfig.toml](../packages/bun-lsp/bunfig.toml)の7日待機は、npmレジストリに対する新しいバージョン解決が対象。新たに解決するexact指定も待機対象だが、短期間に公開が集中した版に対するBunの追加判定は適用されない。公開日時情報がない版はBunを通過するため、明示的な採用はレビューで保留する。セットアップのfrozen installは既存ロックの日時を再審査しない |
 | uv | `--exclude-newer '7 days'` はPyPIにある各配布ファイルのアップロード日時に適用される。日時がないファイルはuvが候補から外す。pre-commitがhook用に作る別の環境にはこの待機は適用されない |
-| Homebrew、Mason、lazy.nvim、Sheldon、Git hook | 公式配布元で候補の版・変更・アドバイザリーを確認する。厳密な7日待機や独自の配布物照合は設けない。日時不明の通常更新は保留し、推定日時を公開日として扱わない。HomebrewやMasonの初回導入では公式配布元がその時点で解決する版を使う |
+| Homebrew、Mason、lazy.nvim、Git hook | 公式配布元で候補の版・変更・アドバイザリーを確認する。厳密な7日待機や独自の配布物照合は設けない。日時不明の通常更新は保留し、推定日時を公開日として扱わない。HomebrewやMasonの初回導入では公式配布元がその時点で解決する版を使う |
 | GitHub Actions | 完全SHA固定を維持する。Dependabotの7日待機は通常の更新PRの生成に適用される。セキュリティ更新や手動のSHA変更は、候補・公式配布元・アドバイザリーを直接確認する |
 
 緊急のセキュリティ修正は、採用する版、アドバイザリーと理由をPRに記録して速やかに適用します。待機が妨げになる場合は、Bunの `--minimum-release-age-excludes <package>@<version>` やuvの `--exclude-newer-package <package>=false` を対象パッケージに限って一時的に使い、差分をレビューします。[Bunの待機設定](https://bun.com/docs/pm/cli/install#minimum-release-age)・[uvの待機設定](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns)・[Dependabotの待機設定](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown)

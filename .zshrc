@@ -178,8 +178,7 @@ _dotfiles_prompt_precmd() {
 add-zsh-hook preexec _dotfiles_prompt_preexec
 add-zsh-hook precmd _dotfiles_prompt_precmd
 
-# init plugins
-eval "$(sheldon source)"
+# zoxide連携
 eval "$(zoxide init zsh)"
 
 # マシン固有の設定（Git・setup.shの管理対象外）

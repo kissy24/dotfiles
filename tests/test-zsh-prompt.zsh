@@ -1,9 +1,15 @@
 # Load the real prompt without personal settings or unrelated CLI initialization.
 HOME=$1
-for tool in brew fzf uv herdr sheldon zoxide; do
+for tool in brew fzf uv herdr zoxide; do
     functions[$tool]='return 0'
 done
+# Command substitution runs in a subshell, so record calls in the fixture.
+sheldon() { touch "$HOME/sheldon-called" }
 source "${0:A:h:h}/.zshrc" || exit 1
+if [[ -e "$HOME/sheldon-called" ]]; then
+    print -ru2 -- "Zsh startup invoked Sheldon."
+    exit 1
+fi
 setopt ERR_EXIT
 COLUMNS=80
 
