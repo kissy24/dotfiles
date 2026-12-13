@@ -28,8 +28,8 @@ dotfiles の実作業で GPT-6.3 Astra / medium が統括し、実装に T1〜T5
 対象 PR は本文のマーカーで抽出する。導入 PR が取得範囲に入るまで必要に応じて `--limit` を増やす。出力から対象外の PR を除き、結果を PR 番号ごとに確認する。
 
 ```sh
-gh pr list --state all --limit 100 --json number,body,createdAt,author,state,url |
-  jq '[.[] | select(.body | split("\n") | index("<!-- codex-trial-v1 -->") != null)]
+gh pr list --state all --limit 100 --json number,body,createdAt,author,state,url \
+  --jq '[.[] | select(.body | split("\n") | index("<!-- codex-trial-v1 -->") != null)]
       | unique_by(.number) | sort_by(.createdAt, .number)
       | map(del(.body))'
 ```
