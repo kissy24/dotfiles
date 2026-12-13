@@ -18,7 +18,13 @@ OUTPUT="$TMP_ROOT" bun -e '
     assert.deepEqual(windows.args.slice(0, -1),
         ["--distribution", "Ubuntu-24.04", "--cd", "~", "--exec", "zsh", "-lic"]);
     for (const [name, shell] of [["unix", config.shell], ["windows", windows]]) {
-        const command = shell.args.at(-1);
+        let command = shell.args.at(-1);
+        if (name === "windows") {
+            // Windowsが外側の引用符を取り除いてからZshへ渡す。
+            assert.match(command, /^"[^"]+"$/);
+            command = command.slice(1, -1);
+            assert.equal(command, config.shell.args.at(-1));
+        }
         assert.match(command, /exec zsh -l$/);
         writeFileSync(process.env.OUTPUT + "/" + name, command);
     }
