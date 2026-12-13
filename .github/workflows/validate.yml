@@ -92,7 +92,9 @@ jobs:
         shell: bash
         run: |
           for script in .zshenv .zshrc tests/test-zsh-prompt.zsh; do zsh -n "$script"; done
-          python="$(brew --prefix python@3.13)/bin/python3.13"
+          python="$(uv --no-config python find --system --managed-python --no-python-downloads 3.13)"
+          test "$(uv tool dir)/pre-commit/bin/python" -ef "$python"
+          echo "DOTFILES_TEST_PYTHON=$python" >> "$GITHUB_ENV"
           git ls-files -z '*.toml' | xargs -0 "$python" -c '
           import sys, tomllib
           from pathlib import Path
@@ -107,7 +109,7 @@ jobs:
         run: |
           bash -n codex/setup.sh
           bash -n codex/uninstall.sh
-          "$(brew --prefix python@3.13)/bin/python3.13" -I codex/test_links.py
+          "$DOTFILES_TEST_PYTHON" -I codex/test_links.py
 
       - name: Run repository checks
         shell: bash

@@ -41,7 +41,7 @@ print(f"OK: {name}")
 collect_github_repositories() {
     {
         # These upstreams are used through their package managers.
-        printf '%s\n' Homebrew/install Homebrew/brew pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman golang/tools mason-org/mason-registry raphamorim/rio
+        printf '%s\n' Homebrew/install Homebrew/brew astral-sh/python-build-standalone pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman golang/tools mason-org/mason-registry raphamorim/rio
         sed -nE "s/^[[:space:]]*[{'\"]?[[:space:]]*['\"]([[:alnum:]_.-]+\/[[:alnum:]_.-]+)['\"].*/\1/p" \
             "$REPO_ROOT"/.config/nvim/lua/plugins/*.lua
         sed -nE 's#.*https://github\.com/([[:alnum:]_.-]+/[[:alnum:]_.-]+)(\.git)?.*#\1#p' \
