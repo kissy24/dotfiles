@@ -27,7 +27,7 @@ CIではApple SiliconのmacOSとUbuntuのx86_64・arm64を検証します。Home
 **既存環境で実行する場合**は、[移行手順](docs/maintenance.md#移行とトラブルシューティング)と次の動作を確認してください。
 
 - `~/.zshrc`、`~/.zshenv`、`~/.config` 配下のアプリ設定をcheckoutへ直接リンクします。checkoutを残して使ってください。編集、`git pull`、ブランチ切替はアプリが設定を読み直した時点で日常環境に反映されます。
-- Codexのグローバル設定も`$CODEX_HOME`（未設定時は`~/.codex`）へ個別リンクします。既存ファイルは既定で保持してスキップし、`--force`時は同じ場所にバックアップして置き換えます。既存の`config.toml`を管理へ移す場合は、必要な設定をリポジトリ側へ取り込んでから配備してください。`CODEX_HOME`自体がシンボリックリンクの場合やリンク元と重なる場合は、安全のため配備・解除をスキップまたは拒否します。`.codex/`プロジェクト設定として誤読されないよう、リンク元はリポジトリ内の`codex/`です。
+- 通常の `./setup.sh`、`./scripts/deploy-config.sh`、`./uninstall.sh`、`pkgupd` はCodex設定を配備・解除しません。`--force` を使っても同じです。Codexを使わない端末で追加操作は不要です。旧版で設定をリンク済みの場合は[専用手順](codex/README.md)を確認してください。
 - 既存の独自設定はスキップします。Neovim・Sheldonが独自設定を使う場合は、そのプラグイン初期化もスキップします。置き換えるには `./setup.sh --force` を選びます。元の設定は同じ親ディレクトリの `<元の名前>.backup-<日時>.<ランダム文字列>/original` に退避します。親がリンクのパスは `--force` でも保持します。[旧管理リンクの移行](docs/maintenance.md#設定の変更と配備)
 - セットアップはCLI、言語サーバー、Git hookも導入します。WSLでWindows連携が使える場合は、Windows側の `%USERPROFILE%\.wslconfig` に `guiApplications=false` を設定したファイルをコピーします。反映するとそのWindowsユーザーのWSL 2環境でLinux GUIが使えなくなります。異なる内容の既存ファイルは既定で保持し、`--force` 時は全体を退避して置き換えます。
 
@@ -64,14 +64,17 @@ Windows版WezTerm用の設定は手動で読み込ませます。WSLのcheckout�
 
 端末を開き直して `zsh` を起動し、`command -v herdr nvim brew bun uv` でそれぞれのパスを確認します。管理設定を採用した端末では、`readlink ~/.zshrc` がcheckout内の `.zshrc` を指し、`nvim` のノーマルモードで `Space f f` を順に押すとファイル検索が開きます。独自設定を残した端末では、セットアップ出力の `Skipping` で該当項目を確認できます。
 
-Codex設定は、新しいセッションで`/status`を確認し、`$CODEX_HOME/config.toml`と`AGENTS.md`が読み込まれることを確認します。`CODEX_HOME`未設定時のリンク先は`~/.codex`です。独自の`AGENTS.override.md`がある場合はそちらが優先されます。作業用の短い依頼で`executor`または`reviewer`を起動し、`/subagents`で役割とモデル設定を確認できます。指示によるルーティングは強制ゲートではないため、必須チェックの代替にはなりません。
+## 任意のCodex設定
+
+Codexを使う端末だけで `./codex/setup.sh` を実行します。解除は `./codex/uninstall.sh` です。どちらも[独立したCodex設定](codex/README.md)だけを扱い、CLI本体の導入は行いません。
+
+[このリポジトリのルール](AGENTS.md)と[5件のPRでの評価方法](docs/codex-trial.md)はdotfilesの開発用です。
 
 ## アンインストールと復元
 
 checkoutで `./uninstall.sh` を実行すると、管理対象のリンクを解除します。WSLではWindows側の `.wslconfig` も、このディストリビューションで配備したパスとSHA256の記録に一致する場合だけ削除します。既存の同内容ファイル、編集済みファイル、旧版で配備した記録のないファイルは保持します。パッケージとバックアップは残ります。
 
 - **以前の設定へ戻す**には、該当するバックアップ内の `original` を元のパスへ移動します。復元先にファイルが残っていれば先に退避してください。複数のバックアップがあれば復元したいものを選びます。Windowsに手動で置いた `.wezterm.lua` も、必要に応じて以前の設定へ戻してください。
-- **Codex設定だけを戻す**には、新しいCodexセッションを終了し、`./uninstall.sh --codex-only`でCodexの管理リンクだけを解除します。シェル・エディタ設定やWindows側の`.wslconfig`には触れません。置き換えたファイルがある場合は、該当する`$CODEX_HOME`内のバックアップにある`original`を元のパスへ戻します。認証情報やセッション履歴は管理対象ではありません。
 - **パッケージやGit hookも解除する**場合は、[パッケージの削除手順](docs/maintenance.md#パッケージの追加削除更新)で対象を選びます。checkoutに追加したhookは `pre-commit uninstall --hook-type pre-commit --hook-type commit-msg` で解除できます。
 
 [MIT License](LICENSE)
