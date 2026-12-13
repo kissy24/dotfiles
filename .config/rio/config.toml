@@ -38,9 +38,8 @@ light-white = "#a6adc8"
 [window]
 columns = 175
 rows = 54
-opacity = 0.9
-opacity-cells = true
-blur = true
+opacity = 1.0
+blur = false
 
 [cursor]
 shape = "beam"
@@ -83,8 +82,7 @@ keys = [
 ]
 
 [platform]
-# macOSではウィンドウの操作ボタンを非表示にする。
-macos.window.decorations = "Buttonless"
+macos.window.decorations = "Enabled"
 
 # Windows側のRioからWSLを起動する。登録名は wsl.exe -l -q で確認する。
 [platform.windows.shell]
