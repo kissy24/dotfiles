@@ -97,5 +97,6 @@ args = [
   "--exec",
   "zsh",
   "-lic",
-  '''if command -v herdr >/dev/null 2>&1; then herdr && exit; printf '\nHerdrの起動に失敗しました。作業を保存後、hrrでセッションを再起動できます。\n' >&2; fi; exec zsh -l''',
+  # Windowsのコマンドラインで -lic の引数を一つにまとめる。
+  '''"if command -v herdr >/dev/null 2>&1; then herdr && exit; printf '\nHerdrの起動に失敗しました。作業を保存後、hrrでセッションを再起動できます。\n' >&2; fi; exec zsh -l"''',
 ]

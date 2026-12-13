@@ -64,18 +64,30 @@ winget install -e --id raphamorim.rio
 wsl.exe -l -q
 ```
 
-1. WSLのcheckoutで `wslpath -w "$PWD/.config/rio/config.toml"` を実行します。
-2. PowerShellで以下を実行し、先ほどのパスを貼り付けます。既に設定があるとコピーは停止します。既存の設定を退避するか、必要な項目を手動で取り込んでください。
+Windows版RioからWSLの設定を直接読むと、次回起動時に `git pull` や編集の結果が反映されます。起動コマンドも変わるので、信頼できるcheckoutでのみ使います。`[platform.windows.shell]` の登録名が `Ubuntu-24.04` と異なる場合やWindows専用の設定を残したい場合は下のコピー方式を使います。
+
+1. WSLのdotfiles直下で `wslpath -w "$PWD/.config/rio"` を実行します。`~/.config/rio/config.toml` のシンボリックリンクはWindowsから読めない場合があります。
+2. WindowsのPowerShellで次を実行し、表示されたディレクトリのパスを貼り付けます。既存のユーザー環境変数を変更する場合は元の値を控えます。
 
    ```powershell
-   $sourceConfig = Read-Host 'WSLで表示されたWindowsパス'
-   $rioDir = if ($env:RIO_CONFIG_HOME) { $env:RIO_CONFIG_HOME } else { Join-Path $env:USERPROFILE 'AppData\Local\rio' }
-   [System.IO.Directory]::CreateDirectory($rioDir) | Out-Null
-   [System.IO.File]::Copy($sourceConfig, (Join-Path $rioDir 'config.toml'), $false)
+   $rioDir = Read-Host 'WSLで表示されたWindowsパス'
+   Get-FileHash -LiteralPath (Join-Path $rioDir 'config.toml') -ErrorAction Stop
+   $env:RIO_CONFIG_HOME = $rioDir
+   rio
    ```
 
-3. [Windows側の設定](https://rioterm.com/docs/config)（既定は `%USERPROFILE%\AppData\Local\rio\config.toml`、`RIO_CONFIG_HOME` 指定時はその直下の `config.toml`）で `[platform.windows.shell]` の `Ubuntu-24.04` を登録名に合わせます。WSL側の `git pull` はWindows側のコピーに反映されません。
-4. `.wslconfig` の変更を反映する場合は、すべてのWSLセッションの作業を保存してからPowerShellで `wsl.exe --shutdown` を実行します。Windows版RioはWSLgが無効でも利用できます。WSLgも使う場合は先に `guiApplications=false` を削除してください。Rioを開き直し、目的のディストリビューションでHerdrが起動することを確認します。
+3. Herdrの起動を確認できたら、同じPowerShellで `[Environment]::SetEnvironmentVariable('RIO_CONFIG_HOME', $rioDir, 'User')` を実行します。スタートメニューからの起動に反映されない場合はサインインし直します。
+### Windows側のコピーに切り替える・直接参照を解除する
+
+1. 一時的に試しただけの場合も、コピー先はWSLの参照元と別のWindowsローカルディレクトリ（例 `%LOCALAPPDATA%\rio`）に決めます。`$env:RIO_CONFIG_HOME` は参照元のままの場合があります。リンク先も含めて別の場所であることを確認してから、コピー先の既存設定だけを退避し、WSLのdotfiles内の `.config/rio/config.toml` をコピーします。コピー内の登録名を合わせ、退避した設定から配色など残したい項目を取り込みます。更新時も差分を確認して手動で反映します。既存のWindows設定に戻す場合はコピー不要です。
+2. PowerShellで `$localRio = Join-Path $env:LOCALAPPDATA 'rio'` を実行します。別の保存先や元の値に戻す場合はそのパスを指定します。`$env:RIO_CONFIG_HOME = $localRio` を実行し、`rio` で起動を確認してから `[Environment]::SetEnvironmentVariable('RIO_CONFIG_HOME', $localRio, 'User')` で保存します。[既定の設定先](https://rioterm.com/docs/config)に戻す場合は環境変数の値を両方とも `$null` にして解除できます。
+3. 作業を保存し、他のPowerShellやRioの起動元も開き直します。古い値が残る場合はサインインし直します。新しいPowerShellで `$env:RIO_CONFIG_HOME` がWSLのcheckoutを指していないことと、普段の起動元からRioを新規起動して設定が反映されることを確認します。
+
+Windows側の切り替え後も、WSLの `.zshrc` やHerdr、Neovimの設定リンクが参照するため、checkoutは元の場所に残してください。
+
+Windows版Rioで `-lic` に続くコマンド全体を一つの引数として渡すため、外側の二重引用符は残します。
+
+`.wslconfig` の変更を反映する場合は、すべてのWSLセッションの作業を保存してからPowerShellで `wsl.exe --shutdown` を実行します。Windows版RioはWSLgが無効でも利用できます。WSLgも使う場合は先に `guiApplications=false` を削除してください。Rioを開き直し、目的のディストリビューションでHerdrが起動することを確認します。
 
 ## 導入後の確認
 
