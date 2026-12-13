@@ -12,7 +12,7 @@ target_home="$TMP_ROOT/home"
 while IFS= read -r path; do
     mkdir -p "$(dirname "$fixture_repo/$path")"
     case "$path" in
-        .config/nvim|.config/wezterm|.config/sheldon|.config/lazygit)
+        .config/nvim|.config/sheldon|.config/lazygit)
             mkdir -p "$fixture_repo/$path" ;;
         *) printf 'managed\n' > "$fixture_repo/$path" ;;
     esac

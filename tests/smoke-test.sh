@@ -119,7 +119,16 @@ test "$(rg --no-filename '^beta$' "$TMP_ROOT/search.txt")" = "beta"
 echo "Checking fzf filtering..."
 test "$(printf 'apple\nbanana\n' | fzf --filter=banana)" = "banana"
 
-echo "Checking Rio key bindings..."
+echo "Checking Rio installation scope and key bindings..."
+casks=$(brew bundle list --cask --file="$PWD/Brewfile")
+if [ "$(uname -s)" = Darwin ]; then
+    grep -Fxq rio <<< "$casks"
+    brew list --cask --versions rio
+    rio --version
+elif grep -Fxq rio <<< "$casks"; then
+    echo "Rio Cask must be limited to macOS." >&2
+    exit 1
+fi
 bun -e '
     import assert from "node:assert/strict";
     import config from "./.config/rio/config.toml";
@@ -181,8 +190,8 @@ HERDR_CONFIG_PATH="$HERDR_TEST_CONFIG" \
 wait "$HERDR_SERVER_PID"
 HERDR_SERVER_PID=""
 
-echo "Checking WezTerm fallback after Herdr startup failure..."
-./tests/test-wezterm-herdr-fallback.sh
+echo "Checking Rio startup and fallback after Herdr startup failure..."
+./tests/test-rio-herdr-fallback.sh
 
 echo "Checking zoxide database operations..."
 mkdir -p "$TMP_ROOT/zoxide-data"

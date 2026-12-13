@@ -1,6 +1,6 @@
 # Dotfiles
 
-macOS・Ubuntu/WSL向けの個人開発環境です。RioまたはWezTermからHerdrの永続セッションを開き、ZshとNeovimで作業します。共通CLIとGoはHomebrew、Ubuntuの前提ツールはAPT、Neovimの言語サーバーはBunとMason、pre-commitはuvで管理します。
+macOS・Ubuntu/WSL向けの個人開発環境です。RioからHerdrの永続セッションを開き、ZshとNeovimで作業します。共通CLIとGoはHomebrew、Ubuntuの前提ツールはAPT、Neovimの言語サーバーはBunとMason、pre-commitはuvで管理します。
 
 - [パッケージの追加・削除・更新](docs/maintenance.md#パッケージの追加削除更新)
 - [プラグインの更新とバージョン指定](docs/maintenance.md#プラグインの更新とバージョン指定)
@@ -15,10 +15,10 @@ macOS・Ubuntu/WSL向けの個人開発環境です。RioまたはWezTermからH
 
 | 環境 | 自分で用意するもの |
 | --- | --- |
-| 共通 | Git、インターネット接続、公式Homebrew。RioまたはWezTermとフォント `HackGen Console NF` は端末を表示するOSにインストール |
-| macOS | Zsh、Xcode Command Line Tools（`xcode-select --install`） |
+| 共通 | Git、インターネット接続、公式Homebrew。フォント `HackGen Console NF` は端末を表示するOSにインストール |
+| macOS | Zsh、Xcode Command Line Tools（`xcode-select --install`）。Rioはセットアップで導入 |
 | Ubuntu | `apt-get` と `sudo` が使えるx86_64／arm64環境。Homebrewの導入に必要なパッケージを下記の手順で先に用意 |
-| WSL | 上記Linux環境に加えてWindows版RioまたはWezTerm。PowerShellの `wsl.exe -l -q` で対象の登録名を確認 |
+| WSL | 上記Linux環境に加えて[Windows版Rio](#windows版rioからwslを開く)。PowerShellの `wsl.exe -l -q` で対象の登録名を確認 |
 
 Homebrewは [公式の導入手順](https://docs.brew.sh/Installation) に従って先に導入し、インストーラーが表示する `brew shellenv` の手順を実行してください。Ubuntuで前提ツールがなければ、先に `sudo apt-get update` と `sudo apt-get install build-essential procps curl file git` を実行します。Zshなど、このリポジトリが使う追加の前提ツールはセットアップが導入します。
 
@@ -47,24 +47,33 @@ CLIを導入済みで設定リンクだけ作りたい場合は `./scripts/deplo
 
 ### Rioの設定
 
-`./setup.sh` と `./scripts/deploy-config.sh` は [Rioの設定](.config/rio/config.toml) を `~/.config/rio/config.toml` にリンクします。既存の設定や親ディレクトリがリンクの場合の扱いは[導入前の注意事項](#導入前に確認すること)に従います。Rio本体は別途用意します。`Ctrl+C` と `Ctrl+V` はシェルやアプリに渡し、コピー・貼り付けにはmacOSで `Cmd+C` / `Cmd+V`、Windows・Linuxで `Ctrl+Shift+C` / `Ctrl+Shift+V` を使います。
+- macOSでは `./setup.sh` が [Brewfile](Brewfile) の `cask "rio" if OS.mac?` で[Rio](https://formulae.brew.sh/cask/rio)を導入します。既にCaskで導入していれば再インストールは不要です。手動で導入したアプリや同名コマンドがある場合は、競合を解消してから実行してください。
+- Ubuntuのデスクトップ環境では、必要に応じて[公式配布元](https://github.com/raphamorim/rio/releases)からLinux版を個別に導入します。LinuxのHomebrewではRioを導入しません。
+- `./setup.sh` と `./scripts/deploy-config.sh` は [Rioの設定](.config/rio/config.toml) を `~/.config/rio/config.toml` にリンクします。既存ファイルや親リンクの扱いは[導入前の注意事項](#導入前に確認すること)に従います。
 
-Windows版RioからWSLを開く場合は、Windows側の [Rio設定](https://rioterm.com/docs/config)（`%LOCALAPPDATA%\rio\config.toml`）に内容を反映し、`[platform.windows.shell]` の `Ubuntu-24.04` を登録名に合わせます。既存の設定は先に退避してください。WSL側のリンクや更新はWindows側のコピーには反映されません。
+`Ctrl+C` と `Ctrl+V` はシェルやアプリに渡します。コピー・貼り付けにはmacOSで `Cmd+C` / `Cmd+V`、Windows・Linuxで `Ctrl+Shift+C` / `Ctrl+Shift+V` を使います。[旧端末からの移行](docs/maintenance.md#移行とトラブルシューティング)
 
-### Windows版WezTermからWSLを開く
+### Windows版RioからWSLを開く
 
-Windows版WezTerm用の設定は手動で読み込ませます。WSLのcheckoutで `wslpath -w "$PWD/.config/wezterm/wezterm.lua"` を実行し、表示されたWindowsパスを控えます。
+WSL側のセットアップはWindows版Rioをインストールしません。WindowsのPowerShellで[WinGetから導入](https://rioterm.com/docs/install/windows)し、WSLの登録名を確認します。
 
-1. PowerShellで以下を実行し、先ほどのパスを貼り付けます。`.wezterm.lua` がすでにあるとコピーは停止します。その場合は既存ファイルを退避するか、使いたい設定を手動で取り込んでください。
+```powershell
+winget install -e --id raphamorim.rio
+wsl.exe -l -q
+```
+
+1. WSLのcheckoutで `wslpath -w "$PWD/.config/rio/config.toml"` を実行します。
+2. PowerShellで以下を実行し、先ほどのパスを貼り付けます。既に設定があるとコピーは停止します。既存の設定を退避するか、必要な項目を手動で取り込んでください。
 
    ```powershell
    $sourceConfig = Read-Host 'WSLで表示されたWindowsパス'
-   $targetConfig = Join-Path $env:USERPROFILE '.wezterm.lua'
-   [System.IO.File]::Copy($sourceConfig, $targetConfig, $false)
+   $rioDir = Join-Path $env:LOCALAPPDATA 'rio'
+   [System.IO.Directory]::CreateDirectory($rioDir) | Out-Null
+   [System.IO.File]::Copy($sourceConfig, (Join-Path $rioDir 'config.toml'), $false)
    ```
 
-2. コピーしたファイルの `--distribution` の次にある `Ubuntu-24.04` を、`wsl.exe -l -q` で確認した登録名に合わせます。Windowsで設定ファイルを別途指定している場合は、WezTermが実際に読むファイルにこの設定を取り込んでください。Windows側のコピーには、その後の `git pull` は反映されません。
-3. `.wslconfig` の変更を反映する場合は、すべてのWSLセッションの作業を保存してからPowerShellで `wsl.exe --shutdown` を実行します。WSLgを使う場合は先に `.wslconfig` の `guiApplications=false` を削除してください。Windows版WezTermを開き直し、目的のディストリビューションでHerdrが起動すれば設定は有効です。[WezTermの設定ファイル検索順](https://wezterm.org/config/files.html)
+3. [Windows側の設定](https://rioterm.com/docs/config)（`%LOCALAPPDATA%\rio\config.toml`）で `[platform.windows.shell]` の `Ubuntu-24.04` を登録名に合わせます。WSL側の `git pull` はWindows側のコピーに反映されません。
+4. `.wslconfig` の変更を反映する場合は、すべてのWSLセッションの作業を保存してからPowerShellで `wsl.exe --shutdown` を実行します。Windows版RioはWSLgが無効でも利用できます。WSLgも使う場合は先に `guiApplications=false` を削除してください。Rioを開き直し、目的のディストリビューションでHerdrが起動することを確認します。
 
 ## 導入後の確認
 
@@ -80,7 +89,7 @@ Codexを使う端末だけで `./codex/setup.sh` を実行します。解除は 
 
 checkoutで `./uninstall.sh` を実行すると、管理対象のリンクを解除します。WSLではWindows側の `.wslconfig` も、このディストリビューションで配備したパスとSHA256の記録に一致する場合だけ削除します。既存の同内容ファイル、編集済みファイル、旧版で配備した記録のないファイルは保持します。パッケージとバックアップは残ります。
 
-- **以前の設定へ戻す**には、該当するバックアップ内の `original` を元のパスへ移動します。復元先にファイルが残っていれば先に退避してください。複数のバックアップがあれば復元したいものを選びます。Windowsに手動で置いたRioの `config.toml` やWezTermの `.wezterm.lua` も、必要に応じて以前の設定へ戻してください。
+- **以前の設定へ戻す**には、該当するバックアップ内の `original` を元のパスへ移動します。復元先にファイルが残っていれば先に退避してください。複数のバックアップがあれば復元したいものを選びます。Windowsに手動で置いたRioの `config.toml` も、必要に応じて以前の設定へ戻してください。
 - **パッケージやGit hookも解除する**場合は、[パッケージの削除手順](docs/maintenance.md#パッケージの追加削除更新)で対象を選びます。checkoutに追加したhookは `pre-commit uninstall --hook-type pre-commit --hook-type commit-msg` で解除できます。
 
 [MIT License](LICENSE)

@@ -11,3 +11,5 @@ brew "bun"
 brew "uv"
 brew "go"
 brew "python@3.13"
+
+cask "rio" if OS.mac?

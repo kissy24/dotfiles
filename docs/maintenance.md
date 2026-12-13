@@ -57,6 +57,12 @@ brew outdated
 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade neovim
 ```
 
+### Rioの管理
+
+macOSでは `brew install --cask rio` で個別に導入できます。更新候補は `brew outdated --cask rio` で確認し、公式リリースを確認後に `brew upgrade --cask rio` で更新します。使用をやめる場合はBrewfileから該当行を外し、必要なら `brew uninstall --cask rio` を実行します。
+
+WindowsではPowerShellで `winget upgrade -e --id raphamorim.rio` を使います。WSL側の `pkgupd` はWindows版を更新しません。
+
 ### APTの更新
 
 ```sh
@@ -84,6 +90,8 @@ sudo apt-get upgrade
 
 ## 移行とトラブルシューティング
 
+WezTermの設定は管理対象から外れました。アプリや個人用の設定は自動削除しません。`~/.config` がcheckoutへのリンクなら、更新後は旧設定が参照できなくなります。`~/.config/wezterm` 単体がリンクの場合は、`readlink ~/.config/wezterm` でリンク先を確認し、不要な旧リンクだけを手動で解除してください。旧設定の内容は `git show 9de7213:.config/wezterm/wezterm.lua` で確認できます。
+
 1. 移行前の `git rev-parse HEAD` を控えます。パッケージを含むホスト全体を戻す必要がある場合は、事前にシステムまたはVMのスナップショットを用意してください。
 2. 以前からあるHomebrewをそのまま使い、普段のcheckoutで変更を取り込んで `./setup.sh` を実行します。管理用のBunディレクトリにリポジトリと異なる `bunfig.toml` がある場合は、既存ファイルを保持してセットアップが止まります。自分の設定を確認して移動するか、既存設定全体の置き換えを選ぶ場合は `./setup.sh --force` で隣接バックアップに保存してください。古いHomebrewのインストールが中断していた場合は `brew list <formula>`、`brew info <formula>` で該当formulaを確認し、必要ならその対象で `brew postinstall` または `brew reinstall` を実行します。
 3. `~/.local/bin/pkgupd` がこのcheckoutを指す場合は、そのまま使えます。リンクを外した場合は `./scripts/deploy-config.sh` で再配備し、新しいシェルで `pkgupd --help` を確認します。
@@ -103,7 +111,7 @@ sudo apt-get upgrade
 
 緊急のセキュリティ修正は、採用する版、アドバイザリーと理由をPRに記録して速やかに適用します。待機が妨げになる場合は、Bunの `--minimum-release-age-excludes <package>@<version>` やuvの `--exclude-newer-package <package>=false` を対象パッケージに限って一時的に使い、差分をレビューします。[Bunの待機設定](https://bun.com/docs/pm/cli/install#minimum-release-age)・[uvの待機設定](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns)・[Dependabotの待機設定](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown)
 
-Bunの既知の脆弱性は `bun audit` で調べます。uvのツールにlockがある場合は `uv tool audit pre-commit` も利用できます。使用中のuvがツールのlockや監査に対応していない場合は、導入した版を `uv tool list` で確認し、[PyPAのアドバイザリー](https://github.com/pypa/advisory-database)を参照します。OS・Homebrew・Git系の依存も各配布元のアドバイザリーを確認します。CIは直接管理するformulaのdeprecated/disabledと、GitHub依存のarchived/disabledを定期的に確認します。
+Bunの既知の脆弱性は `bun audit` で調べます。uvのツールにlockがある場合は `uv tool audit pre-commit` も利用できます。使用中のuvがツールのlockや監査に対応していない場合は、導入した版を `uv tool list` で確認し、[PyPAのアドバイザリー](https://github.com/pypa/advisory-database)を参照します。OS・Homebrew・Git系の依存も各配布元のアドバイザリーを確認します。CIは直接管理するformulaとCaskのdeprecated/disabledと、GitHub依存のarchived/disabledを定期的に確認します。
 
 ## ローカル検証とCI
 
@@ -113,6 +121,6 @@ pre-commit run --all-files
 ./tests/smoke-test.sh --before-setup
 ```
 
-管理設定とCLIを導入済みの検証環境では、`./tests/smoke-test.sh --after-setup` でNeovimなどの動作を確認できます。macOSとUbuntuのCIは使い捨てrunner上でセットアップを連続実行し、再実行・設定の配備と保持・復元・主要ツールの動作を検証します。Windows版WezTerm、対話UI、GitHub認証は実環境の確認が必要です。[検証ワークフロー](../.github/workflows/validate.yml)
+管理設定とCLIを導入済みの検証環境では、`./tests/smoke-test.sh --after-setup` でNeovimなどの動作を確認できます。macOSとUbuntuのCIは使い捨てrunner上でセットアップを連続実行し、再実行・設定の配備と保持・復元・主要ツールの動作を検証します。Windows版Rio、対話UI、GitHub認証は実環境の確認が必要です。[検証ワークフロー](../.github/workflows/validate.yml)
 
 Betterleaksはコミット時にstagedの変更、CIでは作業ツリーと全到達Git履歴を走査します。ローカルで履歴を確認するには `pre-commit run betterleaks-history --hook-stage manual --all-files` を使います。依存変更時の保守状況の確認には `GITHUB_TOKEN="$(gh auth token)" ./scripts/check-dependency-eol.sh` を使います。
