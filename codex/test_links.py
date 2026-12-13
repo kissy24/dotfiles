@@ -45,7 +45,7 @@ class CodexLinks(unittest.TestCase):
         for tier in ("T4", "R3"):
             self.assertIn(f"| {tier} | gpt-6.3-astra | medium |", rules)
         for tier in ("T5", "R4"):
-            self.assertIn(f"| {tier} | gpt-6.2-astra | high |", rules)
+            self.assertIn(f"| {tier} | gpt-6.3-astra | high |", rules)
         for name in ("executor", "reviewer"):
             role = tomllib.loads((self.target / "agents" / f"{name}.toml").read_text())
             self.assertEqual(role["name"], name)
