@@ -4,6 +4,7 @@ set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 GITHUB_API_URL=${GITHUB_API_URL:-https://api.github.com}
 HOMEBREW_FORMULA_API_URL=${HOMEBREW_FORMULA_API_URL:-https://formulae.brew.sh/api/formula}
+HOMEBREW_CASK_API_URL=${HOMEBREW_CASK_API_URL:-https://formulae.brew.sh/api/cask}
 
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -40,7 +41,7 @@ print(f"OK: {name}")
 collect_github_repositories() {
     {
         # These upstreams are used through their package managers.
-        printf '%s\n' Homebrew/install Homebrew/brew pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman golang/tools mason-org/mason-registry
+        printf '%s\n' Homebrew/install Homebrew/brew pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman golang/tools mason-org/mason-registry raphamorim/rio
         sed -nE "s/^[[:space:]]*[{'\"]?[[:space:]]*['\"]([[:alnum:]_.-]+\/[[:alnum:]_.-]+)['\"].*/\1/p" \
             "$REPO_ROOT"/.config/nvim/lua/plugins/*.lua
         sed -nE 's/.*github[[:space:]]*=[[:space:]]*"([[:alnum:]_.-]+\/[[:alnum:]_.-]+)".*/\1/p' \
@@ -79,25 +80,28 @@ check_github_repositories() {
     done < "$repositories_file"
 }
 
-check_homebrew_formulae() {
-    local formula response
+check_homebrew_packages() {
+    local directive=$1 type=$2 api_url=$3
+    local packages_file=$TMP_ROOT/$directive
+    local package response
 
-    sed -nE 's/^[[:space:]]*brew "([^"]+)".*/\1/p' "$REPO_ROOT/Brewfile" | sort -u > "$TMP_ROOT/formulae"
-    echo "Checking Homebrew formula lifecycle metadata..."
-    while IFS= read -r formula; do
-        [[ -n $formula ]] || continue
-        if ! response=$(fetch "$HOMEBREW_FORMULA_API_URL/$formula.json"); then
-            echo "ERROR: Could not read Homebrew formula metadata: $formula" >&2
+    sed -nE "s/^[[:space:]]*$directive \"([^\"]+)\".*/\\1/p" "$REPO_ROOT/Brewfile" | sort -u > "$packages_file"
+    echo "Checking Homebrew $type lifecycle metadata..."
+    while IFS= read -r package; do
+        [[ -n $package ]] || continue
+        if ! response=$(fetch "$api_url/$package.json"); then
+            echo "ERROR: Could not read Homebrew $type metadata: $package" >&2
             failures=$((failures + 1))
             continue
         fi
 
-        check_fields "$formula" "$response" disabled deprecated
-    done < "$TMP_ROOT/formulae"
+        check_fields "$package" "$response" disabled deprecated
+    done < "$packages_file"
 }
 
 check_github_repositories
-check_homebrew_formulae
+check_homebrew_packages brew formula "$HOMEBREW_FORMULA_API_URL"
+check_homebrew_packages cask cask "$HOMEBREW_CASK_API_URL"
 
 if (( failures > 0 )); then
     echo "Dependency EOL check failed with $failures error(s)." >&2

@@ -15,7 +15,7 @@ managed_dotfile_paths() {
 .local/bin/pkgupd
 .config/herdr/config.toml
 .config/nvim
-.config/wezterm
+.config/rio/config.toml
 .config/sheldon
 .config/lazygit
 .config/gh/config.yml

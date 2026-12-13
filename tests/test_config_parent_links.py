@@ -42,7 +42,7 @@ class ParentLinkTests(unittest.TestCase):
         self.paths = subprocess.check_output(['bash', '-c', 'source "$1"; managed_dotfile_paths', '_', str(LIB)], text=True).splitlines()
         for name in self.paths:
             path = self.repo / name
-            if name in {'.config/nvim', '.config/wezterm', '.config/sheldon', '.config/lazygit'}:
+            if name in {'.config/nvim', '.config/sheldon', '.config/lazygit'}:
                 path = path / 'init.txt'
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('committed config\n')
@@ -112,7 +112,7 @@ class ParentLinkTests(unittest.TestCase):
         self.assertTrue((self.home / '.config').is_symlink())
 
     def test_unrelated_and_nested_parent_links_are_never_followed(self):
-        for parent in ('.config', '.config/herdr', '.config/gh', '.local/bin'):
+        for parent in ('.config', '.config/herdr', '.config/rio', '.config/gh', '.local/bin'):
             with self.subTest(parent=parent):
                 self.home = self.root / parent.replace('/', '_')
                 self.home.mkdir()
