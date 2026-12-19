@@ -50,6 +50,7 @@ class CodexLinks(unittest.TestCase):
             role = tomllib.loads((self.target / "agents" / f"{name}.toml").read_text())
             self.assertEqual(role["name"], name)
             self.assertTrue(role["description"].strip() and role["developer_instructions"].strip())
+            self.assertIn(f'agent_type="{name}"', rules)
         self.invoke(remove=True)
         self.assertEqual(list(self.target.rglob("*")), [self.target / "agents"])
 
