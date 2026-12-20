@@ -101,6 +101,8 @@ Windows版Rioで `-lic` に続くコマンド全体を一つの引数として�
 
 Codexを使う端末だけで `./codex/setup.sh` を実行します。解除は `./codex/uninstall.sh` です。どちらも[独立したCodex設定](codex/README.md)だけを扱い、CLI本体の導入は行いません。
 
+旧 `executor` 構成から6つの専門担当に移行する場合も、更新後に `./codex/setup.sh` を再実行し、新しいCodexセッションを開始してください。[役割と移行手順](codex/README.md#担当の選び方)を参照してください。
+
 [このリポジトリのルール](AGENTS.md)と[5件のPRでの評価方法](docs/codex-trial.md)はdotfilesの開発用です。
 
 ## アンインストールと復元

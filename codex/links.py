@@ -1,4 +1,4 @@
-"""Codex用の4つの設定リンクだけを配備・解除する。"""
+"""Codex用の設定リンクを配備・解除する。"""
 
 import argparse
 import os
@@ -10,7 +10,17 @@ import tempfile
 # 旧版は作業ディレクトリの論理パスでリンクを作成していた。
 INVOKED_FROM = Path(__file__).absolute().parent
 SOURCE = INVOKED_FROM.resolve()
-FILES = ("config.toml", "AGENTS.md", "agents/executor.toml", "agents/reviewer.toml")
+FILES = (
+    "config.toml",
+    "AGENTS.md",
+    "agents/analyst.toml",
+    "agents/validator.toml",
+    "agents/implementer.toml",
+    "agents/tester.toml",
+    "agents/reviewer.toml",
+    "agents/security-reviewer.toml",
+)
+LEGACY_EXECUTOR = "agents/executor.toml"
 
 
 def check_home(home):
@@ -47,12 +57,12 @@ def main():
             if not src.is_file() or src.is_symlink() or src.parent.is_symlink():
                 raise ValueError(f"設定元の通常ファイルが見つかりません: {src}")
 
-    for name in FILES:
+    for name in (*FILES, LEGACY_EXECUTOR):
         src, dest = SOURCE / name, home / name
         if skip_agents and dest.parent == agents:
             continue
         managed = dest.is_symlink() and os.readlink(dest) in (str(src), str(INVOKED_FROM / name))
-        if args.action == "uninstall":
+        if args.action == "uninstall" or name == LEGACY_EXECUTOR:
             if managed:
                 dest.unlink()
                 print(f"解除: {dest}")
