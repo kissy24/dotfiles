@@ -29,7 +29,7 @@ Zshは外部プラグインを使いません。入力中の履歴候補と構�
 **既存環境で実行する場合**は、[移行手順](docs/maintenance.md#移行とトラブルシューティング)と次の動作を確認してください。
 
 - `~/.zshrc`、`~/.zshenv`、`~/.config` 配下のアプリ設定をcheckoutへ直接リンクします。checkoutを残して使ってください。編集、`git pull`、ブランチ切替はアプリが設定を読み直した時点で日常環境に反映されます。
-- 通常の `./setup.sh`、`./scripts/deploy-config.sh`、`./uninstall.sh`、`pkgupd` はCodex設定を配備・解除しません。`--force` を使っても同じです。Codexを使わない端末で追加操作は不要です。旧版で設定をリンク済みの場合は[専用手順](codex/README.md)を確認してください。
+- 通常の `./setup.sh`、`./scripts/deploy-config.sh`、`./uninstall.sh`、`pkgupd` はCodex設定を配備・解除しません。`--force` を使っても同じです。旧版で設定をリンク済みの場合は、dotfilesを更新する前に[移行手順](#任意のcodex設定)を確認してください。
 - 既存の独自設定はスキップします。Neovimが独自設定を使う場合は、そのプラグイン初期化もスキップします。置き換えるには `./setup.sh --force` を選びます。元の設定は同じ親ディレクトリの `<元の名前>.backup-<日時>.<ランダム文字列>/original` に退避します。親がリンクのパスは `--force` でも保持します。[旧管理リンクの移行](docs/maintenance.md#設定の変更と配備)
 - セットアップはCLI、言語サーバー、Git hookも導入します。WSLでWindows連携が使える場合は、Windows側の `%USERPROFILE%\.wslconfig` に `guiApplications=false` を設定したファイルをコピーします。反映するとそのWindowsユーザーのWSL 2環境でLinux GUIが使えなくなります。異なる内容の既存ファイルは既定で保持し、`--force` 時は全体を退避して置き換えます。
 
@@ -99,9 +99,9 @@ Windows版Rioで `-lic` に続くコマンド全体を一つの引数として�
 
 ## 任意のCodex設定
 
-Codexを使う端末だけで `./codex/setup.sh` を実行します。解除は `./codex/uninstall.sh` です。どちらも[独立したCodex設定](codex/README.md)だけを扱い、CLI本体の導入は行いません。
+個人用のCodex設定は [kissy24/agentfiles](https://github.com/kissy24/agentfiles) に移管しました。新規の配備と解除は移管先のREADMEを参照してください。
 
-旧 `executor` 構成から6つの専門担当に移行する場合も、更新後に `./codex/setup.sh` を再実行し、新しいCodexセッションを開始してください。[役割と移行手順](codex/README.md#担当の選び方)を参照してください。
+旧dotfilesからリンク済みの場合は、dotfilesを更新する前に、配備時と同じパスから旧 `./codex/uninstall.sh` を実行してください。配備時に `CODEX_HOME` を指定していた場合は、解除と新しい配備にも同じ値を使います。すでに更新して `codex/` がない場合は、元のdotfilesディレクトリで `08b540c` に一時的に戻してから解除します。[dotfilesからの移行手順](https://github.com/kissy24/agentfiles#dotfilesから移行する)
 
 [このリポジトリのルール](AGENTS.md)と[5件のPRでの評価方法](docs/codex-trial.md)はdotfilesの開発用です。
 
