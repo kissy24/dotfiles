@@ -9,6 +9,7 @@ nvim/plugin/
 /.config/raycast/
 # Herdr stores logs, sockets, and session state next to the managed config.
 /.config/herdr/*
+/.config/herdr-app/*
 !/.config/herdr/config.toml
 # .config/gh/ is now allowed, but sensitive files should be ignored if needed
 .config/gh/hosts.yml
