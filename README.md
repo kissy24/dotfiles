@@ -9,7 +9,7 @@ macOS・Ubuntu/WSL向けの個人開発環境です。RioからHerdrの永続セ
 
 ## 日常の更新
 
-日常の更新には [`pkgupd`](docs/usage.md#パッケージの更新) を使います。Homebrew、Ubuntu/WSLのAPT、uv、Bun、Lazy、Masonを順に確認します。BunのLSPは差分と監査結果を確認してから適用します。旧版・キャッシュは自動整理し、不要な依存の削除は別途確認します。リンクがない場合はcheckoutで `./scripts/deploy-config.sh` を実行してください。
+[`pkgupd` の操作手順](docs/usage.md#パッケージの更新)を確認してから実行してください。更新を見送っても旧版・キャッシュは整理されます。不要な依存の削除は別途確認します。リンクがない場合はcheckoutで `./scripts/deploy-config.sh` を実行します。
 
 ## 導入前に確認すること
 
@@ -51,11 +51,11 @@ CLIを導入済みで設定リンクだけ作りたい場合は `./scripts/deplo
 
 ### Rioの設定
 
-- macOSでは `./setup.sh` が [Brewfile](Brewfile) の `cask "rio" if OS.mac?` で[Rio](https://formulae.brew.sh/cask/rio)を導入します。既にCaskで導入していれば再インストールは不要です。手動で導入したアプリや同名コマンドがある場合は、競合を解消してから実行してください。
+- macOSでは `./setup.sh` が [Brewfile](Brewfile) から[Rio](https://formulae.brew.sh/cask/rio)を導入します。手動で導入したアプリや同名コマンドとの競合は先に解消してください。
 - Ubuntuのデスクトップ環境では、必要に応じて[公式配布元](https://github.com/raphamorim/rio/releases)からLinux版を個別に導入します。LinuxのHomebrewではRioを導入しません。
 - `./setup.sh` と `./scripts/deploy-config.sh` は [Rioの設定](.config/rio/config.toml) を `~/.config/rio/config.toml` にリンクします。既存ファイルや親リンクの扱いは[導入前の注意事項](#導入前に確認すること)に従います。
 
-背景は不透明です。macOSではタイトルバー左上に閉じる・最小化・拡大のボタンを表示します。ぼかしの設定を変更した後はRioを再起動してください。
+ぼかしを変更した後はRioを再起動してください。
 
 `Ctrl+C` と `Ctrl+V` はシェルやアプリに渡します。コピー・貼り付けにはmacOSで `Cmd+C` / `Cmd+V`、Windows・Linuxで `Ctrl+Shift+C` / `Ctrl+Shift+V` を使います。[旧端末からの移行](docs/maintenance.md#移行とトラブルシューティング)
 

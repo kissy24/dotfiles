@@ -15,7 +15,7 @@
 
 **更新を見送っても** Homebrewの旧版・キャッシュ整理（`brew cleanup`）とAPTの古いキャッシュ整理（`apt-get autoclean`）は実行します。各 `autoremove` は候補を表示して別々に確認します。コマンドがエラーで終了すると、以降の処理は停止します。
 
-個別に更新するときは `brew update` と `brew outdated` で候補を確認してから、選んだformulaだけを更新します。Bun・Mason・uvの言語サーバーやツールはそれぞれの管理元で更新します。[パッケージの更新コマンド](maintenance.md#パッケージの追加削除更新)
+個別に更新する場合は[管理ツール別の更新コマンド](maintenance.md#パッケージの追加削除更新)を参照してください。
 
 ## Zsh
 
@@ -33,13 +33,16 @@
 
 ## Herdr
 
-Rioを起動すると、Herdrが利用可能な場合はバックグラウンドセッションを新規作成または再接続します。Herdrが未導入の場合や、更新後のクライアントと常駐中の旧サーバーのバージョン不整合などでHerdrが異常終了した場合は、Rioを閉じずに通常のZshを開きます。ほかの端末からは、作業ディレクトリで`herdr`または短縮エイリアスの`hr`を実行して接続できます。設定は`Ctrl-b`プレフィックス、端末のカラーパレット、マウス操作、新しいペインへのカレントディレクトリ継承を使用します。
+RioはHerdrのバックグラウンドセッションを作成するか、既存セッションに再接続します。Herdrが未導入または異常終了した場合は通常のZshが開きます。ほかの端末では作業ディレクトリで `herdr` または `hr` を実行します。[Herdrの設定](../.config/herdr/config.toml)
 
 Herdr更新後に旧サーバーとの不整合が表示された場合は、セッション内の作業を保存してから`hrr`を実行します。確認に同意すると既定のHerdrセッションとその配下の全プロセスを停止し、新しいバージョンで再接続します。名前付きセッションは`hrr セッション名`で指定できます。
 
-Rioのタブ操作はHerdrに集約しています。
+Rioのタブ操作はHerdrに送られます。プロジェクトごとにWorkspaceを作り、用途ごとにタブを分けます。タブはクリックでも切り替えられます。
 
-Herdrのタブバーは常に表示され、クリックで切り替えられます。1つのプロジェクトを1つのWorkspaceとして扱い、その中の表示や用途をタブで分けます。新しいタブは名前の入力を求めず即座に作成します。macOSでは`Cmd-t`でタブ、`Cmd-Shift-t`でWorkspaceを作成し、`Cmd-w`、`Cmd-Shift-[`／`Cmd-Shift-]`、`Cmd-1`〜`Cmd-9`も使用できます。WindowsおよびLinuxでは`Ctrl-Shift-t`でタブ、`Ctrl-Shift-n`でWorkspaceを作成し、`Ctrl-Shift-w`と`Ctrl-Tab`／`Ctrl-Shift-Tab`も使用できます。これらはRioがHerdrのキー操作へ変換し、従来の`Ctrl-b`操作も引き続き利用できます。
+[Rioのショートカット](../.config/rio/config.toml)に加え、下表の `Ctrl-b` 操作も使えます。
+
+- macOSは `Cmd-t` でタブ、`Cmd-Shift-t` でWorkspaceを作成。`Cmd-w`、`Cmd-Shift-[`／`Cmd-Shift-]`、`Cmd-1`〜`Cmd-9` も使えます。
+- Windows・Linuxは `Ctrl-Shift-t` でタブ、`Ctrl-Shift-n` でWorkspaceを作成。`Ctrl-Shift-w`、`Ctrl-Tab`／`Ctrl-Shift-Tab` も使えます。
 
 作業ディレクトリと同名のWorkspaceを直接作成する場合は、Zsh関数の`hrw`を使用します。引数を省略するとカレントディレクトリを使い、任意でディレクトリと表示名を指定できます。
 
