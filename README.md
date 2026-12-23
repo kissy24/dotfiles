@@ -131,7 +131,7 @@ Bunの既知の脆弱性は `bun audit` で調べます。uvのツールにlock�
 - **旧Codex設定**は [agentfiles](https://github.com/kissy24/agentfiles#dotfilesから移行する) に移管済みです。現在のdotfilesは `--force` でも配備・解除しません。旧dotfilesからリンク済みの場合は、dotfilesを更新する前に、配備時と同じパスから旧 `./codex/uninstall.sh` を実行してください。配備時に `CODEX_HOME` を指定していた場合は、解除と新しい配備にも同じ値を使います。すでに更新して `codex/` がない場合は、元のdotfilesディレクトリで `08b540c` に一時的に戻してから解除します。
 - 旧スナップショットの管理リンクは `./scripts/deploy-config.sh` で退避して張り直します。旧管理の `~/.config/gh` は認証ファイルの権限を保って移行します。親の `~/.config` 自体がリンクなら配下のリンク操作はスキップします。
 - WezTerm・Sheldonは `readlink` で旧checkoutを指すと確認できた個別リンクだけを解除します。WezTermの旧設定は `git show 9de7213:.config/wezterm/wezterm.lua` で確認できます。旧プロンプトの `starship init zsh` は `~/.zprofile` などから外します。
-- 独自の `bunfig.toml` が適用先にあると通常は停止します。設定を確認して移動するか、全体を退避して置き換える場合だけ `./setup.sh --force` を使います。LSPやプラグインの不具合は `:checkhealth` と `:MasonLog` で調べ、信頼済みの旧設定とロックを戻して `./setup.sh` を再実行します。
+- 独自の `bunfig.toml` が適用先にあると通常は停止します。設定を確認して移動するか、全体を退避して置き換える場合だけ `./setup.sh --force` を使います。LSPやプラグインの不具合は `:checkhealth` と `:MasonLog` で調べます。信頼済みの旧設定とロックを戻して `./setup.sh` を再実行すると、Bun管理のLSPとlazy.nvim管理のプラグインはロック版に戻ります。Masonのインストール済み版は戻らないため、公式配布が残る版を選び、Neovimで `:MasonInstall <pkg>@<version>` を実行します。
 - Herdr更新後に旧サーバーと互換性がない場合は、**作業を保存してから** `hrr` または `hrr セッション名` を実行します。承認すると対象セッションの全プロセスを停止して再接続します。任意の `herdr integration install codex` は `~/.codex` のhookを変更するため自動実行しません。
 
 ### pre-commit用Pythonの更新と移行
