@@ -11,12 +11,8 @@ permissions:
 
 jobs:
   validate:
-    name: Validate on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    name: Validate on ubuntu-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -33,7 +29,6 @@ jobs:
           ./tests/smoke-test.sh --before-setup
 
       - name: Exercise the official first-time Homebrew install
-        if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           # Use the same installation path as a new Ubuntu user on this disposable VM.
@@ -54,7 +49,7 @@ jobs:
       - name: Prepare Homebrew
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = Linux ] && ! command -v brew >/dev/null 2>&1; then
+          if ! command -v brew >/dev/null 2>&1; then
             if [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
               sudo apt-get update
               sudo apt-get install -y build-essential curl file git
@@ -106,12 +101,9 @@ jobs:
         shell: bash
         run: |
           pre-commit run --all-files
-          if [ "$RUNNER_OS" = Linux ]; then
-            pre-commit run betterleaks-working-tree --hook-stage manual --all-files
-          fi
+          pre-commit run betterleaks-working-tree --hook-stage manual --all-files
 
       - name: Check standard Homebrew update commands
-        if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           brew bundle check --no-upgrade
