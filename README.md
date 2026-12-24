@@ -10,6 +10,8 @@
 
 Homebrew を用意してから実行してください。必要なパッケージを導入し、設定ファイルへのリンクを作成します。
 
+Rio ではリガチャ対応の UDEV Gothic NFLG を使います。macOS ではセットアップ時に導入され、単体でも `brew install --cask font-udev-gothic-nf` で追加できます。Ubuntu や Windows では [公式リリース](https://github.com/yuru7/udev-gothic/releases) の `UDEVGothic_NF_*.zip` を展開し、`UDEVGothicNFLG-*.ttf` を Rio を実行する OS にインストールしてください。WSL から使う場合は Windows 側に導入します。
+
 WSL では `.wslconfig` が適用されると、Linux GUI が無効になる場合があります。
 
 ```sh

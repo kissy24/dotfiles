@@ -8,7 +8,8 @@ args = [
 ]
 
 [fonts]
-family = "HackGen Console NF"
+family = "UDEV Gothic NFLG"
+features = ["liga", "calt"]
 # 全OS共通のフォントサイズはmacOSに合わせる。
 size = 14.5
 
