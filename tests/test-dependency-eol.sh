@@ -5,11 +5,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
 mkdir -p "$tmp/bin" "$repo/scripts" "$repo/.github/workflows" \
-    "$repo/.config/nvim/lua/"{base,plugins}
+    "$repo/config/nvim/lua/"{base,plugins}
 cp "$root/scripts/check-dependency-eol.sh" "$repo/scripts/"
 printf '  - repo: https://github.com/example/hook\n' > "$repo/.pre-commit-config.yaml"
-printf 'local lazyrepo = "https://github.com/example/lazy.nvim.git"\n' > "$repo/.config/nvim/lua/base/lazy.lua"
-printf '    "example/nvim-plugin",\n' > "$repo/.config/nvim/lua/plugins/test.lua"
+printf 'local lazyrepo = "https://github.com/example/lazy.nvim.git"\n' > "$repo/config/nvim/lua/base/lazy.lua"
+printf '    "example/nvim-plugin",\n' > "$repo/config/nvim/lua/plugins/test.lua"
 printf '  - uses: example/action@deadbeef\n' > "$repo/.github/workflows/test.yml"
 {
     for name in disabled deprecated missing invalid wrongtype offline healthy; do

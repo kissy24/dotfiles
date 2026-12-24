@@ -9,19 +9,22 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 fixture_repo="$TMP_ROOT/repo"
 target_home="$TMP_ROOT/home"
-while IFS= read -r path; do
-    mkdir -p "$(dirname "$fixture_repo/$path")"
-    case "$path" in
-        .config/nvim|.config/lazygit)
-            mkdir -p "$fixture_repo/$path" ;;
-        *) printf 'managed\n' > "$fixture_repo/$path" ;;
-    esac
-done < <(managed_dotfile_paths)
+expected_links="$REPO_ROOT/tests/fixtures/dotfile-links.txt"
+while read -r dest source; do
+    mkdir -p "$(dirname "$fixture_repo/$source")"
+    if [ "$dest" = .config/nvim ]; then
+        mkdir -p "$fixture_repo/$source"
+        printf 'managed\n' > "$fixture_repo/$source/init.lua"
+    else
+        printf 'managed\n' > "$fixture_repo/$source"
+    fi
+done < "$expected_links"
 
 mkdir -p "$target_home/.config/nvim" "$target_home/.config/gh"
-mkdir -p "$target_home/.config/rio"
+mkdir -p "$target_home/.config/rio" "$target_home/.config/lazygit"
 printf 'local rio config\n' > "$target_home/.config/rio/config.toml"
 printf 'local theme\n' > "$target_home/.config/rio/theme.toml"
+printf 'local lazygit state\n' > "$target_home/.config/lazygit/state.yml"
 printf 'original shell\n' > "$target_home/.zshrc"
 printf 'original editor\n' > "$target_home/.config/nvim/init.lua"
 printf 'local gh config\n' > "$target_home/.config/gh/config.yml"
@@ -33,7 +36,7 @@ ln -s "$fixture_repo/.tmux.conf" "$target_home/.tmux.conf"
 ln -s "$fixture_repo/.config/sheldon" "$target_home/.config/sheldon"
 
 create_symlinks "$fixture_repo" "$target_home" 0 >/dev/null
-test "$target_home/.local/bin/pkgupd" -ef "$fixture_repo/.local/bin/pkgupd"
+test "$target_home/.local/bin/pkgupd" -ef "$fixture_repo/bin/pkgupd"
 grep -qx 'local rio config' "$target_home/.config/rio/config.toml"
 test ! -L "$target_home/.zshrc"
 grep -qx 'original shell' "$target_home/.zshrc"
@@ -49,9 +52,12 @@ grep -qx 'original editor' "$target_home"/.config/nvim.backup-*/original/init.lu
 grep -qx 'local gh config' "$target_home"/.config/gh/config.yml.backup-*/original
 test "$(readlink "$target_home"/.zshenv.backup-*/original)" = missing-relative-target
 grep -qx 'local rio config' "$target_home"/.config/rio/config.toml.backup-*/original
-test "$(readlink "$target_home/.config/rio/config.toml")" = "$fixture_repo/.config/rio/config.toml"
+while read -r dest source; do
+    test "$(readlink "$target_home/$dest")" = "$fixture_repo/$source"
+done < "$expected_links"
 test ! -L "$target_home/.config/gh"
-test "$(readlink "$target_home/.config/gh/config.yml")" = "$fixture_repo/.config/gh/config.yml"
+test ! -L "$target_home/.config/lazygit"
+grep -qx 'local lazygit state' "$target_home/.config/lazygit/state.yml"
 grep -qx 'local auth sentinel' "$target_home/.config/gh/hosts.yml"
 test -n "$(find "$target_home/.config/gh/hosts.yml" -perm 600 -print)"
 
@@ -72,6 +78,8 @@ remove_symlinks "$fixture_repo" "$target_home" >/dev/null
 test ! -L "$target_home/.zshrc"
 test ! -L "$target_home/.config/rio/config.toml"
 grep -qx 'local theme' "$target_home/.config/rio/theme.toml"
+test ! -e "$target_home/.config/lazygit/config.yml"
+grep -qx 'local lazygit state' "$target_home/.config/lazygit/state.yml"
 test ! -e "$target_home/.config/gh/config.yml"
 grep -qx 'local auth sentinel' "$target_home/.config/gh/hosts.yml"
 grep -qx 'original shell' "$target_home"/.zshrc.backup-*/original
@@ -90,30 +98,61 @@ for backup in "$target_home"/.zshrc.backup-*/original; do
 done
 grep -qx 'original shell' "$target_home/.zshrc"
 
-# Migrate the old managed directory link without touching its source.
+# Upgrade direct links after the old checkout paths have disappeared.
+direct_home="$TMP_ROOT/direct"
+mkdir -p "$direct_home"
+while read -r dest source; do
+    mkdir -p "$(dirname "$direct_home/$dest")"
+    if [ "$dest" = .config/lazygit/config.yml ]; then
+        dest=.config/lazygit
+    fi
+    ln -s "$fixture_repo/$dest" "$direct_home/$dest"
+done < "$expected_links"
+create_symlinks "$fixture_repo" "$direct_home" 0 >/dev/null
+while read -r dest source; do
+    test "$(readlink "$direct_home/$dest")" = "$fixture_repo/$source"
+done < "$expected_links"
+
+# Migrate old directory links while preserving service state and its permissions.
 legacy_home="$TMP_ROOT/legacy"
-mkdir -p "$legacy_home/.config"
+mkdir -p "$legacy_home/.config" "$fixture_repo/.config/"{gh,lazygit}
 printf 'legacy auth sentinel\n' > "$fixture_repo/.config/gh/hosts.yml"
 chmod 600 "$fixture_repo/.config/gh/hosts.yml"
-ln -s "$fixture_repo/.config/gh" "$legacy_home/.config/gh"
+printf 'legacy lazygit state\n' > "$fixture_repo/.config/lazygit/state.yml"
+ln -s state.yml "$fixture_repo/.config/lazygit/state-link"
+for service in gh lazygit; do
+    ln -s "$fixture_repo/.config/$service" "$legacy_home/.config/$service"
+done
 create_symlinks "$fixture_repo" "$legacy_home" 0 >/dev/null
-test ! -L "$legacy_home/.config/gh"
-test -L "$legacy_home/.config/gh/config.yml"
+for service in gh lazygit; do
+    test ! -L "$legacy_home/.config/$service"
+    test "$(readlink "$legacy_home/.config/$service/config.yml")" = "$fixture_repo/config/$service/config.yml"
+    test "$(readlink "$legacy_home/.config/$service".backup-*/original)" = "$fixture_repo/.config/$service"
+    test ! -e "$fixture_repo/.config/$service/config.yml"
+done
 grep -qx 'legacy auth sentinel' "$legacy_home/.config/gh/hosts.yml"
 test -n "$(find "$legacy_home/.config/gh/hosts.yml" -perm 600 -print)"
-test "$(readlink "$legacy_home"/.config/gh.backup-*/original)" = "$fixture_repo/.config/gh"
-test ! -L "$fixture_repo/.config/gh/config.yml"
-grep -qx managed "$fixture_repo/.config/gh/config.yml"
+test "$(readlink "$legacy_home/.config/lazygit/state-link")" = state.yml
+grep -qx 'legacy lazygit state' "$legacy_home/.config/lazygit/state-link"
 remove_symlinks "$fixture_repo" "$legacy_home" >/dev/null
 grep -qx 'legacy auth sentinel' "$legacy_home/.config/gh/hosts.yml"
 grep -qx 'legacy auth sentinel' "$fixture_repo/.config/gh/hosts.yml"
+grep -qx 'legacy lazygit state' "$legacy_home/.config/lazygit/state.yml"
+grep -qx 'legacy lazygit state' "$fixture_repo/.config/lazygit/state.yml"
 
-# Uninstall must also safely handle an unmigrated directory link.
-rm -r "$legacy_home/.config/gh"
-ln -s "$fixture_repo/.config/gh" "$legacy_home/.config/gh"
-remove_symlinks "$fixture_repo" "$legacy_home" >/dev/null
-test ! -L "$legacy_home/.config/gh"
-grep -qx managed "$fixture_repo/.config/gh/config.yml"
+# Uninstall also safely handles unmigrated directory links and dangling leaf links.
+unmigrated_home="$TMP_ROOT/unmigrated"
+mkdir -p "$unmigrated_home/.config"
+for service in gh lazygit; do
+    ln -s "$fixture_repo/.config/$service" "$unmigrated_home/.config/$service"
+done
+ln -s "$fixture_repo/.zshrc" "$unmigrated_home/.zshrc"
+remove_symlinks "$fixture_repo" "$unmigrated_home" >/dev/null
+test ! -L "$unmigrated_home/.config/gh"
+test ! -L "$unmigrated_home/.config/lazygit"
+test ! -L "$unmigrated_home/.zshrc"
+grep -qx 'legacy auth sentinel' "$fixture_repo/.config/gh/hosts.yml"
+grep -qx 'legacy lazygit state' "$fixture_repo/.config/lazygit/state.yml"
 
 # Unrelated directory links stay untouched, even with --force.
 external_home="$TMP_ROOT/external"
@@ -130,9 +169,9 @@ cancel_home="$TMP_ROOT/cancel"
 codex_home="$TMP_ROOT/codex-home"
 legacy_codex_link="$REPO_ROOT/codex/AGENTS.md"
 mkdir -p "$cancel_home" "$codex_home"
-ln -s "$REPO_ROOT/.zshrc" "$cancel_home/.zshrc"
+ln -s "$REPO_ROOT/config/zsh/.zshrc" "$cancel_home/.zshrc"
 ln -s "$legacy_codex_link" "$codex_home/AGENTS.md"
-cp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
+cp "$REPO_ROOT/config/wsl/.wslconfig" "$cancel_home/.wslconfig"
 
 run_uninstall() {
     HOME="$cancel_home" XDG_DATA_HOME="$TMP_ROOT/data" XDG_STATE_HOME="$TMP_ROOT/state" \
@@ -143,17 +182,17 @@ for option in --packages --codex-only; do
     status=0
     CODEX_HOME="$codex_home" run_uninstall "$option" > "$TMP_ROOT/uninstall.log" 2>&1 || status=$?
     test "$status" -eq 2
-    test "$(readlink "$cancel_home/.zshrc")" = "$REPO_ROOT/.zshrc"
+    test "$(readlink "$cancel_home/.zshrc")" = "$REPO_ROOT/config/zsh/.zshrc"
     test "$(readlink "$codex_home/AGENTS.md")" = "$legacy_codex_link"
-    cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
+    cmp "$REPO_ROOT/config/wsl/.wslconfig" "$cancel_home/.wslconfig"
 done
 
 # Ordinary uninstall leaves existing Codex links alone and does not create a default home.
 CODEX_HOME="$codex_home" run_uninstall
 test ! -L "$cancel_home/.zshrc"
 test "$(readlink "$codex_home/AGENTS.md")" = "$legacy_codex_link"
-cmp "$REPO_ROOT/.wslconfig" "$cancel_home/.wslconfig"
-ln -s "$REPO_ROOT/.zshrc" "$cancel_home/.zshrc"
+cmp "$REPO_ROOT/config/wsl/.wslconfig" "$cancel_home/.wslconfig"
+ln -s "$REPO_ROOT/config/zsh/.zshrc" "$cancel_home/.zshrc"
 unset CODEX_HOME
 run_uninstall
 test ! -L "$cancel_home/.zshrc"

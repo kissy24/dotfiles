@@ -9,7 +9,7 @@ case "$#:${1:-}" in
 esac
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 nvim_dir="$config_home/${NVIM_APPNAME:-nvim}"
-if [ "$nvim_dir" -ef "$repo_root/.config/nvim" ]; then
+if [ "$nvim_dir" -ef "$repo_root/config/nvim" ]; then
     echo "Restoring locked Neovim plugins..."
     (
         cd "$repo_root"

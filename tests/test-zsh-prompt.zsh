@@ -5,7 +5,7 @@ for tool in brew fzf uv herdr zoxide; do
 done
 # Command substitution runs in a subshell, so record calls in the fixture.
 sheldon() { touch "$HOME/sheldon-called" }
-source "${0:A:h:h}/.zshrc" || exit 1
+source "${0:A:h:h}/config/zsh/.zshrc" || exit 1
 if [[ -e "$HOME/sheldon-called" ]]; then
     print -ru2 -- "Zsh startup invoked Sheldon."
     exit 1

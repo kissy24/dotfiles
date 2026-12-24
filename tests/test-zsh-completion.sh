@@ -6,7 +6,7 @@ TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/zsh-completion-test.XXXXXX")
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 # Exercise the actual initialization command without loading personal shell settings.
-init=$(sed -n '/^typeset -U fpath$/p; /^autoload -Uz compinit /p' "$REPO_ROOT/.zshrc")
+init=$(sed -n '/^typeset -U fpath$/p; /^autoload -Uz compinit /p' "$REPO_ROOT/config/zsh/.zshrc")
 test -n "$init"
 # Use the system's compinit helpers and only the two fixture completion paths.
 # Runner-specific completion directories can independently invalidate the dump.

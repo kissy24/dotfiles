@@ -163,7 +163,7 @@ legacy_codex_link="$root/codex/AGENTS.md"
 ln -s "$legacy_codex_link" "$codex_home/AGENTS.md"
 for option in '' --force; do
     BUNDLE_STATUS=0 SETUP_TEST_CODEX_HOME="$codex_home" run_setup ${option:+"$option"}
-    test "$tmp/home/.zshrc" -ef "$root/.zshrc"
+    test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
     test ! -L "$codex_home/config.toml"
     grep -qx 'personal config' "$codex_home/config.toml"
     test "$(readlink "$codex_home/AGENTS.md")" = "$legacy_codex_link"

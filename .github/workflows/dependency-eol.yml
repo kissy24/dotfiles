@@ -8,7 +8,7 @@ on:
     branches: [main]
     paths:
       - Brewfile
-      - .config/nvim/**
+      - config/nvim/**
       - .github/workflows/**
       - .pre-commit-config.yaml
       - scripts/check-dependency-eol.sh

@@ -23,7 +23,7 @@ jobs:
       - name: Check Bash syntax and run isolated migration tests
         shell: bash
         run: |
-          for script in setup.sh uninstall.sh scripts/*.sh scripts/lib/*.sh tests/*.sh; do
+          for script in setup.sh uninstall.sh bin/pkgupd scripts/*.sh scripts/lib/*.sh tests/*.sh; do
             bash -n "$script"
           done
           ./tests/smoke-test.sh --before-setup
@@ -79,14 +79,14 @@ jobs:
           test ! -L "$CODEX_HOME"
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-second.json"
           diff -u "$RUNNER_TEMP/setup-first.json" "$RUNNER_TEMP/setup-second.json"
-          git diff --exit-code -- .config/nvim/lazy-lock.json
+          git diff --exit-code -- config/nvim/lazy-lock.json
           grep -qx 'old LSP installation' "$legacy/original"
           uv tool dir --bin >> "$GITHUB_PATH"
 
       - name: Check settings and tool behavior
         shell: bash
         run: |
-          for script in .zshenv .zshrc tests/test-zsh-prompt.zsh; do zsh -n "$script"; done
+          for script in config/zsh/.zshenv config/zsh/.zshrc tests/test-zsh-prompt.zsh; do zsh -n "$script"; done
           python="$(uv --no-config python find --system --managed-python --no-python-downloads 3.13)"
           test "$(uv tool dir)/pre-commit/bin/python" -ef "$python"
           git ls-files -z '*.toml' | xargs -0 "$python" -c '

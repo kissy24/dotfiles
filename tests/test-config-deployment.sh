@@ -12,7 +12,7 @@ codex_home="$TMP_ROOT/codex-home"
 export XDG_DATA_HOME="$TMP_ROOT/data"
 export CODEX_HOME="$codex_home"
 mkdir -p "$fixture_repo/scripts/lib" "$target_home" "$codex_home"
-cp "$REPO_ROOT/scripts/deploy-config.sh" "$fixture_repo/scripts/"
+cp "$REPO_ROOT/scripts/"{deploy-config.sh,migrate-config.py} "$fixture_repo/scripts/"
 cp "$REPO_ROOT/scripts/lib/dotfiles.sh" "$fixture_repo/scripts/lib/"
 printf 'personal config\n' > "$codex_home/config.toml"
 legacy_codex_link="$fixture_repo/codex/AGENTS.md"
@@ -29,32 +29,42 @@ assert_codex_unchanged() {
     test -z "$(find "$codex_home" -mindepth 1 -maxdepth 1 ! -name config.toml ! -name AGENTS.md -print)"
 }
 
-while IFS= read -r path; do
-    mkdir -p "$(dirname "$fixture_repo/$path")"
-    case "$path" in
-        .config/nvim|.config/lazygit)
-            mkdir -p "$fixture_repo/$path"
-            printf 'trusted\n' > "$fixture_repo/$path/config.txt" ;;
-        *) printf 'trusted\n' > "$fixture_repo/$path" ;;
-    esac
-done < <(managed_dotfile_paths)
-# Revert known snapshot links, preserving the old release and link backups.
+while read -r dest source; do
+    mkdir -p "$(dirname "$fixture_repo/$source")"
+    if [ "$dest" = .config/nvim ]; then
+        mkdir -p "$fixture_repo/$source"
+        printf 'trusted\n' > "$fixture_repo/$source/config.txt"
+    else
+        printf 'trusted\n' > "$fixture_repo/$source"
+    fi
+done < "$REPO_ROOT/tests/fixtures/dotfile-links.txt"
+# Revert links made with the old snapshot layout, preserving the old release and link backups.
 snapshot="$XDG_DATA_HOME/dotfiles/releases/previous"
 mkdir -p "$snapshot"
-cp -R "$fixture_repo/." "$snapshot/"
 ln -s "$snapshot" "$XDG_DATA_HOME/dotfiles/current"
-create_symlinks "$XDG_DATA_HOME/dotfiles/current" "$target_home" 0 >/dev/null
+while read -r dest source; do
+    mkdir -p "$(dirname "$snapshot/$dest")" "$(dirname "$target_home/$dest")"
+    if [ -d "$fixture_repo/$source" ]; then
+        cp -R "$fixture_repo/$source" "$snapshot/$dest"
+    else
+        cp "$fixture_repo/$source" "$snapshot/$dest"
+    fi
+    if [ "$dest" = .config/lazygit/config.yml ]; then
+        dest=.config/lazygit
+    fi
+    ln -s "$XDG_DATA_HOME/dotfiles/current/$dest" "$target_home/$dest"
+done < "$REPO_ROOT/tests/fixtures/dotfile-links.txt"
 deploy_config
-while IFS= read -r path; do
-    test "$(readlink "$target_home/$path")" = "$fixture_repo/$path"
-done < <(managed_dotfile_paths)
+while read -r dest source; do
+    test "$(readlink "$target_home/$dest")" = "$fixture_repo/$source"
+done < "$REPO_ROOT/tests/fixtures/dotfile-links.txt"
 assert_codex_unchanged
 test "$(readlink "$target_home"/.zshrc.backup-*/original)" = "$XDG_DATA_HOME/dotfiles/current/.zshrc"
 test "$(readlink "$XDG_DATA_HOME/dotfiles/current")" = "$snapshot"
 grep -qx trusted "$snapshot/.zshrc"
 # Checkout edits, including local config, are visible without deploying again.
-printf 'edited\n' > "$fixture_repo/.zshrc"
-printf 'local value\n' > "$fixture_repo/.config/nvim/local.txt"
+printf 'edited\n' > "$fixture_repo/config/zsh/.zshrc"
+printf 'local value\n' > "$fixture_repo/config/nvim/local.txt"
 grep -qx edited "$target_home/.zshrc"
 grep -qx 'local value' "$target_home/.config/nvim/local.txt"
 grep -qx trusted "$snapshot/.zshrc"
@@ -74,11 +84,11 @@ remove_symlinks "$fixture_repo" "$target_home" >/dev/null
 test ! -L "$target_home/.config/nvim"
 test "$(readlink "$target_home/.zshenv")" = missing-relative-target
 grep -qx 'local config' "$target_home/.zshrc"
-grep -qx edited "$fixture_repo/.zshrc"
+grep -qx edited "$fixture_repo/config/zsh/.zshrc"
 grep -qx trusted "$snapshot/.zshrc"
 
 deploy_config --force
-test "$(readlink "$target_home/.zshrc")" = "$fixture_repo/.zshrc"
+test "$(readlink "$target_home/.zshrc")" = "$fixture_repo/config/zsh/.zshrc"
 assert_codex_unchanged
 
 # Ordinary deployment does not create a default Codex home.

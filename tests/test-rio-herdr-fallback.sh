@@ -10,7 +10,7 @@ cd "$REPO_ROOT"
 OUTPUT="$TMP_ROOT" bun -e '
     import assert from "node:assert/strict";
     import { writeFileSync } from "node:fs";
-    import config from "./.config/rio/config.toml";
+    import config from "./config/rio/config.toml";
     const windows = config.platform.windows.shell;
     assert.equal(config.shell.program, "zsh");
     assert.deepEqual(config.shell.args.slice(0, -1), ["-lic"]);
