@@ -16,6 +16,19 @@ WSL では `.wslconfig` が適用されると、Linux GUI が無効になる場�
 ./setup.sh
 ```
 
+設定リンクだけを再配備する場合は `./scripts/deploy-config.sh` を実行します。
+
+<details>
+<summary>旧環境で ~/.config 全体をこのリポジトリの .config にリンクしている場合</summary>
+
+設定を書き込むアプリを終了し、`./scripts/deploy-config.sh --migrate-config` を実行します。Python 3 が必要です。旧 `.config` はホームに移動するため、両者が同じファイルシステム上にあることを確認してください。
+
+移行に失敗した場合は、表示された復旧手順に従ってください。移行後はアプリを再開する前にリンクの警告を確認してください。
+
+移行を取り消すには、アプリを終了し、戻し先に既存の設定がないことを確認し、`~/.config` の実ディレクトリをリポジトリの `.config` に戻してから、今回の `~/.config.backup-*/original` を `~/.config` に戻します。
+
+</details>
+
 <details>
 <summary>AI への質問例</summary>
 
@@ -26,30 +39,6 @@ WSL なら `.wslconfig` で Linux GUI が無効になる条件も確認してく
 ```
 
 </details>
-
-## 既存環境の設定リンクを移行
-
-チェックアウト内の管理対象は `config/` と `bin/` にあります。ホーム側の配置先は従来どおりです。たとえば `~/.config/herdr/config.toml` は `config/herdr/config.toml` を参照し、その横に Herdr が保存するセッションやソケットはホーム側に残ります。GitHub CLI と Lazygit も `config.yml` だけをリンクします。
-
-チェックアウトを更新したら、パッケージを再インストールせずに設定リンクを配備できます。
-
-```sh
-./scripts/deploy-config.sh
-```
-
-`~/.config` 全体をこのチェックアウトの旧 `.config` にリンクしている場合は、設定を書き込む Herdr、Rio、Raycast などのアプリを終了してから明示的に移行してください。Python 3 が必要です。
-
-```sh
-./scripts/deploy-config.sh --migrate-config
-```
-
-チェックアウトに残る旧 `.config` の実ディレクトリをそのままホームに移動するため、同じファイルシステムにあることが必要です。既存の個別設定と別の場所を指すリンクは保持します。移動後に参照先が変わりうるリンクは警告に表示されるので、アプリを再開する前に確認してください。通常の配備と `--force` は `~/.config` の親リンクを保持します。
-
-旧 GitHub CLI・Lazygit のディレクトリに外向きの相対リンクやソケットなどの特殊ファイルがある場合や、旧チェックアウトに `config.yml` が再作成されている場合は、そのディレクトリへのリンクを保持します。
-
-元の親リンクは `~/.config.backup-*/original` に残ります。移行中にアプリが `~/.config` を作成して失敗した場合は、アプリを終了し、その `~/.config` を別名に退避してから、今回の `original` を `~/.config` に戻し、移行を再実行してください。
-
-移行を戻すには、再度アプリを終了し、`~/.config` の実ディレクトリをチェックアウトの旧 `.config` に戻してから、今回の `original` を `~/.config` へ移動してください。戻し先に既に `.config` がある場合は、その内容を確認してから作業してください。個別設定の移行や `--force` で退避した元の設定も、配備先のリンクを外してから対応する `*.backup-*/original` を元の位置へ移動すると復元できます。
 
 ## 更新
 
@@ -80,6 +69,6 @@ Windows 側の `.wslconfig` は、パスと内容がこの WSL 環境の配備�
 ./uninstall.sh
 ```
 
-## ライセンス
+---
 
 [MIT License](LICENSE)
