@@ -37,8 +37,8 @@ light-cyan = "#a4daff"
 light-white = "#c0caf5"
 
 [window]
-columns = 175
-rows = 54
+columns = 160
+rows = 48
 opacity = 0.8
 blur = false
 
