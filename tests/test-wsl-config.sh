@@ -3,15 +3,15 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/repo/scripts" "$tmp/windows"
+mkdir -p "$tmp/repo/scripts" "$tmp/repo/config/wsl" "$tmp/windows"
 cp "$root/scripts/"{install-wsl-config.sh,wsl_config.py} "$tmp/repo/scripts/"
-cp "$root/.wslconfig" "$tmp/repo/"
+cp "$root/config/wsl/.wslconfig" "$tmp/repo/config/wsl/"
 install="$tmp/repo/scripts/install-wsl-config.sh"
 export XDG_STATE_HOME="$tmp/state" DOTFILES_TEST_WSL=1 WSL_CONFIG_DEST="$tmp/windows/.wslconfig"
-cp "$root/.wslconfig" "$WSL_CONFIG_DEST"
+cp "$root/config/wsl/.wslconfig" "$WSL_CONFIG_DEST"
 "$install" 1
 "$install" remove
-cmp "$root/.wslconfig" "$WSL_CONFIG_DEST"
+cmp "$root/config/wsl/.wslconfig" "$WSL_CONFIG_DEST"
 printf 'personal\n' > "$WSL_CONFIG_DEST"
 "$install" 0
 grep -qx personal "$WSL_CONFIG_DEST"
@@ -22,7 +22,7 @@ grep -qx personal "$tmp"/windows/.wslconfig.backup-*/original
 cp "$WSL_CONFIG_DEST" "$tmp/windows/other"
 WSL_CONFIG_DEST="$tmp/windows/other" "$install" remove
 cmp "$WSL_CONFIG_DEST" "$tmp/windows/other"
-printf '# changed checkout\n' >> "$tmp/repo/.wslconfig"
+printf '# changed checkout\n' >> "$tmp/repo/config/wsl/.wslconfig"
 "$install" remove
 test ! -e "$WSL_CONFIG_DEST"
 "$install" 0

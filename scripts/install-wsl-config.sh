@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SOURCE_CONFIG="$REPO_ROOT/.wslconfig"
+SOURCE_CONFIG="$REPO_ROOT/config/wsl/.wslconfig"
 ACTION=${1:-0}
 
 if [ "${DOTFILES_TEST_WSL:-0}" != 1 ]; then

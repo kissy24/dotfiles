@@ -1,23 +1,33 @@
 #!/bin/bash
 # Shared by setup, uninstall, and isolated filesystem tests.
 
-backup_path() {
+move_to_backup() {
     local dest=$1 backup_dir
     backup_dir=$(mktemp -d "${dest}.backup-$(date +%Y%m%d-%H%M%S).XXXXXX") || return
-    mv "$dest" "$backup_dir/original" || return
-    echo "- Backed up: $dest -> $backup_dir/original"
+    if ! mv "$dest" "$backup_dir/original"; then
+        rmdir "$backup_dir"
+        return 1
+    fi
+    printf '%s\n' "$backup_dir/original"
 }
 
-managed_dotfile_paths() {
+backup_path() {
+    local dest=$1 backup
+    backup=$(move_to_backup "$dest") || return
+    echo "- Backed up: $dest -> $backup"
+}
+
+# Each row gives the home destination followed by its checkout source.
+managed_dotfile_links() {
     cat <<'EOF'
-.zshrc
-.zshenv
-.local/bin/pkgupd
-.config/herdr/config.toml
-.config/nvim
-.config/rio/config.toml
-.config/lazygit
-.config/gh/config.yml
+.zshrc config/zsh/.zshrc
+.zshenv config/zsh/.zshenv
+.local/bin/pkgupd bin/pkgupd
+.config/herdr/config.toml config/herdr/config.toml
+.config/nvim config/nvim
+.config/rio/config.toml config/rio/config.toml
+.config/lazygit/config.yml config/lazygit/config.yml
+.config/gh/config.yml config/gh/config.yml
 EOF
 }
 
@@ -36,84 +46,125 @@ has_symlink_parent() {
     return 1
 }
 
-migrate_gh_directory() {
-    local repo_root=$1 target_home=$2
-    local dest="$target_home/.config/gh" staging
-
-    has_symlink_parent "$target_home" .config/gh && return 0
-    # Only migrate the directory link created by earlier versions of setup.
-    if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$repo_root/.config/gh" ]; then
-        staging=$(mktemp -d "$target_home/.config/.gh-migration.XXXXXX")
-        # Keep hosts.yml and any other local files, including their permissions.
-        cp -pR "$dest/." "$staging/"
-        rm "$staging/config.yml"
-        ln -s "$repo_root/.config/gh/config.yml" "$staging/config.yml"
-        backup_path "$dest"
-        mv "$staging" "$dest"
-        echo "- Migrated GitHub CLI directory link: $dest"
+migrate_service_directory() (
+    local old_root=$1 dest=$2 src=$3 path=$4 kind=$5 stage backup
+    local old_dir="$old_root/$path"
+    [ -L "$dest" ] && [ "$(readlink "$dest")" = "$old_dir" ] || return 0
+    if [ -L "$old_root/.config" ] || [ -L "$old_dir" ] ||
+        { [ -e "$old_dir" ] && [ ! -d "$old_dir" ]; }; then
+        echo "- Skipping unexpected legacy directory: $old_dir" >&2
+        return 0
     fi
-}
+    if [ "$kind" = checkout ] && { [ -e "$old_dir/config.yml" ] || [ -L "$old_dir/config.yml" ]; }; then
+        echo "Warning: Keeping $dest because $old_dir/config.yml contains local configuration." >&2
+        return 0
+    fi
+    if [ -d "$old_dir" ] && ! python3 -I "$(dirname "${BASH_SOURCE[0]}")/../migrate-config.py" --check-service "$old_dir"; then
+        echo "Warning: Keeping legacy directory link at $dest." >&2
+        return 0
+    fi
+    stage=$(mktemp -d "${dest}.migration.XXXXXX") || return
+    trap 'rm -rf "$stage"' EXIT
+    # Keep service-local files and permissions when only config.yml is managed.
+    if [ -d "$old_dir" ]; then
+        cp -pR "$old_dir" "$stage/config" || return
+    else
+        mkdir "$stage/config" || return
+    fi
+    rm -f "$stage/config/config.yml" || return
+    ln -s "$src" "$stage/config/config.yml" || return
+    backup=$(move_to_backup "$dest") || return
+    if ! mv "$stage/config" "$dest"; then
+        if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+            mv "$backup" "$dest" && rmdir "${backup%/*}"
+        fi
+        return 1
+    fi
+    echo "- Migrated legacy directory link: $dest (original: $backup)"
+)
 
 create_symlinks() {
     local repo_root=$1 target_home=$2 force=$3 legacy_root=${4:-}
-    local path src dest
+    local path source_path src dest parent link backup
 
-    migrate_gh_directory "$repo_root" "$target_home"
     echo "Creating symlinks..."
-    while IFS= read -r path; do
-        src="$repo_root/$path"
+    while read -r path source_path; do
+        src="$repo_root/$source_path"
         dest="$target_home/$path"
+        case "$path" in
+            .config/gh/config.yml|.config/lazygit/config.yml)
+                parent=${path%/*}
+                if ! has_symlink_parent "$target_home" "$parent"; then
+                    migrate_service_directory "$repo_root" "$target_home/$parent" "$src" "$parent" checkout || return
+                    if [ -n "$legacy_root" ]; then
+                        migrate_service_directory "$legacy_root" "$target_home/$parent" "$src" "$parent" snapshot || return
+                    fi
+                fi
+                ;;
+        esac
         if has_symlink_parent "$target_home" "$path"; then
             echo "- Skipping path below a directory link: $dest"
             continue
         fi
-        mkdir -p "$(dirname "$dest")"
-        if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
-            echo "- Link already exists: $dest"
-            continue
+        link=''
+        if [ -L "$dest" ]; then
+            link=$(readlink "$dest") || return
         fi
+        [ "$link" != "$src" ] || { echo "- Link already exists: $dest"; continue; }
+        backup=''
         if [ -e "$dest" ] || [ -L "$dest" ]; then
-            if [ "$force" -ne 1 ] && { [ -z "$legacy_root" ] || [ ! -L "$dest" ] || [ "$(readlink "$dest")" != "$legacy_root/$path" ]; }; then
+            if [ "$force" -ne 1 ] && [ "$link" != "$repo_root/$path" ] &&
+                { [ -z "$legacy_root" ] || { [ "$link" != "$legacy_root/$path" ] && [ "$link" != "$legacy_root/$source_path" ]; }; }; then
                 echo "- Skipping existing path: $dest (use --force to replace)"
                 continue
             fi
-            backup_path "$dest"
+            backup=$(move_to_backup "$dest") || return
+            echo "- Backed up: $dest -> $backup"
         fi
+        mkdir -p "$(dirname "$dest")" || return
         echo "- Creating link: $dest -> $src"
-        ln -s "$src" "$dest"
-    done < <(managed_dotfile_paths)
+        if ! ln -s "$src" "$dest"; then
+            if [ -n "$backup" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
+                mv "$backup" "$dest" && rmdir "${backup%/*}"
+            fi
+            return 1
+        fi
+    done < <(managed_dotfile_links)
 }
 
 remove_symlinks() {
     local repo_root=$1 target_home=$2
-    local path dest
+    local path source_path dest link
 
     echo "Removing managed symlinks..."
-    while IFS= read -r path; do
+    while read -r path source_path; do
         dest="$target_home/$path"
-        # Remove only the managed leaf; never delete through a linked parent.
         if has_symlink_parent "$target_home" "$path"; then
             echo "- Skipping path below a directory link: $dest"
             continue
         fi
-        if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$repo_root/$path" ]; then
-            echo "- Removing link: $dest"
-            rm "$dest"
-        elif [ -e "$dest" ] || [ -L "$dest" ]; then
+        if [ -L "$dest" ]; then
+            link=$(readlink "$dest") || return
+            if [ "$link" = "$repo_root/$path" ] || [ "$link" = "$repo_root/$source_path" ]; then
+                echo "- Removing link: $dest"
+                rm "$dest" || return
+                continue
+            fi
+        fi
+        if [ -e "$dest" ] || [ -L "$dest" ]; then
             echo "- Skipping unmanaged path: $dest"
         fi
     done < <(
-        managed_dotfile_paths
-        printf '%s\n' .config/gh
+        managed_dotfile_links
+        printf '%s\n' '.config/gh .config/gh' '.config/lazygit .config/lazygit'
     )
 }
 
-# Keep configuration in the checkout. Retain legacy parent directory links,
-# and replace only known snapshot leaf links without requiring --force.
+# Retain parent directory links unless explicit migration runs before deployment.
 deploy_dotfiles() {
     local repo_root=$1 target_home=$2 force=$3
     local data_home=${XDG_DATA_HOME:-$target_home/.local/share}
-    create_symlinks "$repo_root" "$target_home" "$force" "$data_home/dotfiles/current"
+    create_symlinks "$repo_root" "$target_home" "$force" "$data_home/dotfiles/current" || return
     echo "Configuration links point to checkout: $repo_root"
 }
 

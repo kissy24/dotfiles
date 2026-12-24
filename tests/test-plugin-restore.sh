@@ -23,15 +23,15 @@ touch "$XDG_CONFIG_HOME/nvim/init.lua"
 "$repo_root/scripts/restore-plugins.sh"
 test ! -e "$CALLS"
 
-# A legacy parent link and separate managed links resolve to the same configuration.
+# Restoring an unrelated configuration through a parent link must still be skipped.
 mv "$XDG_CONFIG_HOME" "$tmp_root/personal"
-ln -s "$repo_root/.config" "$XDG_CONFIG_HOME"
+ln -s "$tmp_root/personal" "$XDG_CONFIG_HOME"
 "$repo_root/scripts/restore-plugins.sh"
-test "$(cat "$CALLS")" = nvim
+test ! -e "$CALLS"
+
 unlink "$XDG_CONFIG_HOME"
 mkdir "$XDG_CONFIG_HOME"
-ln -s "$repo_root/.config/nvim" "$XDG_CONFIG_HOME/nvim"
-rm "$CALLS"
+ln -s "$repo_root/config/nvim" "$XDG_CONFIG_HOME/nvim"
 NVIM_APPNAME=personal "$repo_root/scripts/restore-plugins.sh"
 test ! -e "$CALLS"
 "$repo_root/scripts/restore-plugins.sh"

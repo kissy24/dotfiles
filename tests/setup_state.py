@@ -18,9 +18,9 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-managed = command("bash", "-c", 'source scripts/lib/dotfiles.sh; managed_dotfile_paths').splitlines()
+managed = (root / "tests/fixtures/dotfile-links.txt").read_text().splitlines()
 links = {}
-destinations = [(home / name, root / name) for name in managed]
+destinations = [(home / dest, root / source) for dest, source in (row.split() for row in managed)]
 for dest, source in destinations:
     links[str(dest)] = os.readlink(dest)
     if not dest.samefile(source):
@@ -32,7 +32,7 @@ hooks_dir = Path(command("git", "rev-parse", "--git-path", "hooks"))
 hooks = {name: digest(root / hooks_dir / name) for name in ("pre-commit", "commit-msg")}
 if not all(os.access(root / hooks_dir / name, os.X_OK) for name in hooks):
     raise ValueError("Git hooks are not executable")
-lock = root / ".config/nvim/lazy-lock.json"
+lock = root / "config/nvim/lazy-lock.json"
 nvim = data / os.environ.get("NVIM_APPNAME", "nvim")
 lazy = nvim / "lazy"
 plugins = {p.name: command("git", "-C", p, "rev-parse", "HEAD") for p in lazy.iterdir() if (p / ".git").exists()}

@@ -9,10 +9,10 @@ trap 'cat "$tmp/output" >&2' ERR
 checkout="$tmp/dotfiles"
 bun_project="$checkout/packages/bun-lsp"
 live_lsp="$tmp/data/dotfiles-lsp"
-mkdir -p "$checkout/.local/bin" "$checkout/scripts/lib" "$bun_project" "$live_lsp" "$tmp/home/.local/bin" "$tmp/bin"
-cp "$root/.local/bin/pkgupd" "$checkout/.local/bin/pkgupd"
+mkdir -p "$checkout/bin" "$checkout/scripts/lib" "$bun_project" "$live_lsp" "$tmp/home/.local/bin" "$tmp/bin"
+cp "$root/bin/pkgupd" "$checkout/bin/pkgupd"
 cp "$root/scripts/lib/dotfiles.sh" "$checkout/scripts/lib/dotfiles.sh"
-ln -s "$checkout/.local/bin/pkgupd" "$tmp/home/.local/bin/pkgupd"
+ln -s "$checkout/bin/pkgupd" "$tmp/home/.local/bin/pkgupd"
 cp "$root/packages/bun-lsp/"{package.json,bun.lock,bunfig.toml} "$bun_project/"
 cp "$bun_project/"{package.json,bun.lock,bunfig.toml} "$live_lsp/"
 

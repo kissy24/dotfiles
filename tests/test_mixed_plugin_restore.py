@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def run_fixture(tmp):
     data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     lazy = data_home / os.environ.get("NVIM_APPNAME", "nvim") / "lazy/lazy.nvim"
-    config = tmp / "repo/.config/nvim"
+    config = tmp / "repo/config/nvim"
     dest = tmp / "data/nvim/lazy"
     config.mkdir(parents=True)
     dest.mkdir(parents=True)
@@ -53,7 +53,7 @@ def run_fixture(tmp):
             specs.append('{ name = "%s", url = "%s", lazy = true }' % (name, remote.as_uri()))
     (config / "lua/plugins").mkdir(parents=True)
     (config / "lua/plugins/init.lua").write_text("return {" + ", ".join(specs) + "}")
-    shutil.copy2(ROOT / ".config/nvim/lua/base/lazy.lua", config / "init.lua")
+    shutil.copy2(ROOT / "config/nvim/lua/base/lazy.lua", config / "init.lua")
     lockfile = config / "lazy-lock.json"
     expected = json.dumps(lock)
     lockfile.write_text(expected)

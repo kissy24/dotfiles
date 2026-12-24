@@ -42,18 +42,18 @@ trap cleanup EXIT
 repo_root=$PWD
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 mkdir -p "$TMP_ROOT/config" "$TMP_ROOT/data/nvim"
-ln -s "$repo_root/.config/nvim" "$TMP_ROOT/config/nvim"
+ln -s "$repo_root/config/nvim" "$TMP_ROOT/config/nvim"
 cp -R "$data_home/${NVIM_APPNAME:-nvim}/lazy" "$TMP_ROOT/data/nvim/lazy"
 # Mason-generated launchers may contain absolute installation paths.
 ln -s "$data_home/${NVIM_APPNAME:-nvim}/mason" "$TMP_ROOT/data/nvim/mason"
 ln -s "$data_home/dotfiles-lsp" "$TMP_ROOT/data/dotfiles-lsp"
-cp .config/nvim/lazy-lock.json "$TMP_ROOT/lazy-lock.json"
+cp config/nvim/lazy-lock.json "$TMP_ROOT/lazy-lock.json"
 review_nvim() {
     NVIM_APPNAME=nvim XDG_CONFIG_HOME="$TMP_ROOT/config" XDG_DATA_HOME="$TMP_ROOT/data" \
         XDG_STATE_HOME="$TMP_ROOT/nvim-state" XDG_CACHE_HOME="$TMP_ROOT/nvim-cache" \
         DOTFILES_LAZY_WORK_LOCK="$TMP_ROOT/lazy-lock.json" \
-        DOTFILES_EXPECTED_LOCK="$repo_root/.config/nvim/lazy-lock.json" \
-        DOTFILES_TEST_INIT="$repo_root/.config/nvim/init.lua" "$@"
+        DOTFILES_EXPECTED_LOCK="$repo_root/config/nvim/lazy-lock.json" \
+        DOTFILES_TEST_INIT="$repo_root/config/nvim/init.lua" "$@"
 }
 mkdir -p "$TMP_ROOT/unrelated/nvim"
 printf 'error("unexpected user configuration")\n' > "$TMP_ROOT/unrelated/nvim/init.lua"
@@ -100,8 +100,8 @@ echo "Checking Zsh completion permission checks..."
 echo "Checking Zsh environment initialization with an existing Cargo environment..."
 mkdir -p "$TMP_ROOT/zsh-home/.cargo"
 printf 'export DOTFILES_TEST_CARGO_LOADED=1\n' > "$TMP_ROOT/zsh-home/.cargo/env"
-ln -s "$PWD/.zshenv" "$TMP_ROOT/zsh-home/.zshenv"
-ln -s "$PWD/.zshrc" "$TMP_ROOT/zsh-home/.zshrc"
+ln -s "$PWD/config/zsh/.zshenv" "$TMP_ROOT/zsh-home/.zshenv"
+ln -s "$PWD/config/zsh/.zshrc" "$TMP_ROOT/zsh-home/.zshrc"
 HOME="$TMP_ROOT/zsh-home" ZDOTDIR="$TMP_ROOT/zsh-home" zsh -dfc '
     unset DOTFILES_TEST_CARGO_LOADED skip_global_compinit
     source "$ZDOTDIR/.zshenv" || exit 1
@@ -130,7 +130,7 @@ elif grep -Fxq rio <<< "$casks"; then
 fi
 bun -e '
     import assert from "node:assert/strict";
-    import config from "./.config/rio/config.toml";
+    import config from "./config/rio/config.toml";
     assert.equal(config.window.opacity, 1);
     assert.equal(config.window.blur, false);
     assert.equal(config.platform.macos.window.decorations, "Enabled");
@@ -143,11 +143,11 @@ bun -e '
 
 echo "Checking Herdr configuration and session lifecycle..."
 mkdir -p "$TMP_ROOT/config/herdr" "$TMP_ROOT/project"
-cp "$PWD/.config/herdr/config.toml" "$HERDR_TEST_CONFIG"
+cp "$PWD/config/herdr/config.toml" "$HERDR_TEST_CONFIG"
 
 editor_popup=$(bun -e '
     import assert from "node:assert/strict";
-    import config from "./.config/herdr/config.toml";
+    import config from "./config/herdr/config.toml";
     assert.equal(config.keys.prefix, "ctrl+b");
     for (const [key, tool] of [["prefix+ctrl+g", "lazygit"], ["prefix+ctrl+e", "nvim"]]) {
         const bindings = config.keys.command.filter(binding => binding.key === key);
