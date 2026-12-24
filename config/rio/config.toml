@@ -38,7 +38,7 @@ light-white = "#a6adc8"
 [window]
 columns = 175
 rows = 54
-opacity = 1.0
+opacity = 0.8
 blur = false
 
 [cursor]
