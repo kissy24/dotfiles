@@ -131,6 +131,11 @@ fi
 bun -e '
     import assert from "node:assert/strict";
     import config from "./config/rio/config.toml";
+    import lazygit from "./config/lazygit/config.yml";
+    assert.equal(config.colors.background, "#1a1b26");
+    assert.equal(config.colors.foreground, "#c0caf5");
+    assert.equal(lazygit.gui.theme.defaultFgColor[0], config.colors.foreground);
+    assert.equal(lazygit.gui.theme.selectedLineBgColor[0], config.colors["selection-background"]);
     assert.equal(config.window.opacity, 0.8);
     assert.equal(config.window.blur, false);
     assert.equal(config.platform.macos.window.decorations, "Enabled");

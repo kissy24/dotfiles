@@ -27,7 +27,7 @@ return {
         })
         local config = {
             options = {
-                theme = 'iceberg_dark',
+                theme = 'tokyonight-night',
                 component_separators = { left = '', right = '' },
                 section_separators = { left = '', right = '' },
                 globalstatus = true,

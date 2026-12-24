@@ -1,6 +1,7 @@
 -- Verify that splitting plugin specs preserves startup configuration and dependencies.
 assert(vim.fn.exists(":Lazy") == 2, "Lazy command is unavailable")
-assert(vim.g.colors_name == "catppuccin-mocha", "Catppuccin did not initialize")
+assert(vim.g.colors_name == "tokyonight-night", "Tokyo Night did not initialize")
+assert(not vim.api.nvim_get_hl(0, { name = "Normal", link = false }).bg, "Editor background must stay transparent")
 assert(package.loaded["gitsigns"], "Gitsigns did not initialize")
 assert(require("mason").has_setup, "Mason did not initialize")
 assert(require("mason.settings").current.ui.icons.package_installed == "✓", "Mason options were lost")
