@@ -11,3 +11,4 @@ brew "uv"
 brew "go"
 
 cask "rio" if OS.mac?
+cask "font-udev-gothic-nf" if OS.mac?

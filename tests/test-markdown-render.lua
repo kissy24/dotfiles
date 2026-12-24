@@ -48,16 +48,16 @@ local heading = vim.api.nvim_get_hl(0, { name = "RenderMarkdownH1Bg", link = fal
 assert(heading.bold and heading.bg, "Top headings need a subtle background")
 
 local function check_focus_colors()
-    local palette = require("catppuccin.palettes").get_palette("mocha")
+    local palette = require("tokyonight.colors").setup({ style = "night" })
     local function color(name) return tonumber(palette[name]:sub(2), 16) end
     local focus = vim.api.nvim_get_hl(0, { name = "RenderMarkdownCursorLine", link = false })
     local unchecked = vim.api.nvim_get_hl(0, { name = "RenderMarkdownUnchecked", link = false })
     local checked = vim.api.nvim_get_hl(0, { name = "RenderMarkdownChecked", link = false })
     local text = vim.api.nvim_get_hl(0, { name = "RenderMarkdownCheckedText", link = false })
-    assert(focus.bg == color("surface0"), "Focused task needs a visible background")
+    assert(focus.bg == color("bg_highlight"), "Focused task needs a visible background")
     assert(unchecked.fg == color("yellow") and unchecked.bold, "Unchecked tasks need a distinct icon")
     assert(checked.fg == color("green") and checked.bold, "Checked tasks need a distinct icon")
-    assert(text.fg == color("subtext0") and not text.strikethrough, "Completed text should stay readable without a strike")
+    assert(text.fg == color("fg_dark") and not text.strikethrough, "Completed text should stay readable without a strike")
     for capture, expected in pairs({ unchecked = "yellow", checked = "green" }) do
         local source = vim.api.nvim_get_hl(0, { name = "@markup.list." .. capture .. ".markdown", link = false })
         assert(source.fg == color(expected) and source.bold, "Focused source checkbox lost its contrast")
@@ -163,7 +163,7 @@ assert(vim.wo.cursorlineopt == state.config.win_options.cursorlineopt.default,
     "Markdown cursorline options leaked into Lua")
 vim.cmd("buffer " .. buf)
 rendered()
-vim.cmd.colorscheme("catppuccin-mocha")
+vim.cmd.colorscheme("tokyonight-night")
 heading = vim.api.nvim_get_hl(0, { name = "RenderMarkdownH1Bg", link = false })
 assert(heading.bold and heading.bg, "Markdown colors were lost after reloading the theme")
 check_focus_colors()
