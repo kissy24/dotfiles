@@ -16,19 +16,6 @@ WSL では `.wslconfig` が適用されると、Linux GUI が無効になる場�
 ./setup.sh
 ```
 
-設定リンクだけを再配備する場合は `./scripts/deploy-config.sh` を実行します。
-
-<details>
-<summary>旧環境で ~/.config 全体をこのリポジトリの .config にリンクしている場合</summary>
-
-設定を書き込むアプリを終了し、`./scripts/deploy-config.sh --migrate-config` を実行します。Python 3 が必要です。旧 `.config` はホームに移動するため、両者が同じファイルシステム上にあることを確認してください。
-
-移行に失敗した場合は、表示された復旧手順に従ってください。移行後はアプリを再開する前にリンクの警告を確認してください。
-
-移行を取り消すには、アプリを終了し、戻し先に既存の設定がないことを確認し、`~/.config` の実ディレクトリをリポジトリの `.config` に戻してから、今回の `~/.config.backup-*/original` を `~/.config` に戻します。
-
-</details>
-
 <details>
 <summary>AI への質問例</summary>
 
