@@ -85,6 +85,8 @@ keys = [
 
 [platform]
 macos.window.decorations = "Enabled"
+# Windows 版 Rio 0.5.32 で透過時に左上に残る矩形を回避。更新後に再発しなければ削除する。
+windows.window.opacity = 1.0
 
 # Windows側のRioからWSLを起動する。登録名は wsl.exe -l -q で確認する。
 [platform.windows.shell]
