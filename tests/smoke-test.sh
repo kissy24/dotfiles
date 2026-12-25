@@ -140,7 +140,7 @@ bun -e '
     assert.deepEqual(config.fonts.features, ["liga", "calt"]);
     assert.equal(config.window.columns, 160);
     assert.equal(config.window.rows, 48);
-    assert.equal(config.window.opacity, 0.8);
+    assert.equal(config.window.opacity, 0.7);
     assert.equal(config.platform.windows.window.opacity, 1.0);
     assert.equal(config.window.blur, false);
     assert.equal(config.platform.macos.window.decorations, "Enabled");
