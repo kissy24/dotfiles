@@ -83,6 +83,21 @@ echo "Checking CLI startup..."
 git --version >/dev/null
 lazygit --version >/dev/null
 gh --version >/dev/null
+for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go; do
+    test "$(command -v "$tool")" -ef "$(mise which "$tool")"
+done
+
+echo "Checking that project mise versions take precedence..."
+mkdir -p "$TMP_ROOT/mise-project"
+printf '[tools]\ngo = "1.24.0"\n' > "$TMP_ROOT/mise-project/mise.toml"
+mise -C "$TMP_ROOT/mise-project" ls go --project --json | python3 -c '
+import json, sys
+from pathlib import Path
+
+config = Path(sys.argv[1]).resolve()
+assert any(item["requested_version"] == "1.24.0" and Path(item["source"]["path"]).resolve() == config
+           for item in json.load(sys.stdin))
+' "$TMP_ROOT/mise-project/mise.toml"
 
 echo "Checking the Zsh prompt..."
 ZDOTDIR="$TMP_ROOT" zsh -df tests/test-zsh-prompt.zsh "$TMP_ROOT"
@@ -117,17 +132,25 @@ test "$(rg --no-filename '^beta$' "$TMP_ROOT/search.txt")" = "beta"
 
 echo "Checking fzf filtering..."
 test "$(printf 'apple\nbanana\n' | fzf --filter=banana)" = "banana"
+ZDOTDIR="$TMP_ROOT" zsh -dfic '
+    source "$1"
+    [[ $(bindkey -M viins "^R") == *" fzf-history-widget" &&
+       $(bindkey -M viins "^T") == *" fzf-file-widget" &&
+       $(bindkey -M viins "\ec") == *" fzf-cd-widget" ]]
+' _ "$PWD/config/zsh/.zshrc"
 
 echo "Checking Rio installation scope and key bindings..."
-casks=$(brew bundle list --cask --file="$PWD/Brewfile")
-if [ "$(uname -s)" = Darwin ]; then
-    grep -Fxq rio <<< "$casks"
-    brew list --cask --versions rio
-    rio --version
-elif grep -Fxq rio <<< "$casks"; then
-    echo "Rio Cask must be limited to macOS." >&2
-    exit 1
-fi
+mise bootstrap packages status --json | python3 -c '
+import json, sys
+
+manager = json.load(sys.stdin).get("brew-cask", {})
+casks = {entry["package"]: entry["state"] for entry in manager.get("packages", [])}
+expected = {"rio", "font-udev-gothic-nf"}
+if sys.platform == "darwin":
+    assert all(casks.get(name) == "installed" for name in expected), casks
+else:
+    assert all(casks.get(name, "skipped") == "skipped" for name in expected), casks
+'
 bun -e '
     import assert from "node:assert/strict";
     import config from "./config/rio/config.toml";

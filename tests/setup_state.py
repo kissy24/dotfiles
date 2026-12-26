@@ -8,6 +8,9 @@ import subprocess
 root = Path(__file__).resolve().parents[1]
 home = Path.home()
 data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+config_home = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+if not config_home.is_absolute():
+    config_home = home / ".config"
 
 
 def command(*args):
@@ -20,7 +23,10 @@ def digest(path):
 
 managed = (root / "tests/fixtures/dotfile-links.txt").read_text().splitlines()
 links = {}
-destinations = [(home / dest, root / source) for dest, source in (row.split() for row in managed)]
+destinations = [
+    (config_home / "mise/config.toml" if dest == ".config/mise/config.toml" else home / dest, root / source)
+    for dest, source in (row.split() for row in managed)
+]
 for dest, source in destinations:
     links[str(dest)] = os.readlink(dest)
     if not dest.samefile(source):
@@ -59,5 +65,6 @@ if (lsp / "node_modules/.bin/typescript-language-server").exists():
 print(json.dumps({
     "links": links, "backups": backups, "hooks": hooks,
     "nvim_heads": plugins, "mason_receipts": mason_servers,
-    "brew_versions": sorted(command("brew", "list", "--versions").splitlines()),
+    "mise_version": command("mise", "--version"),
+    "mise_tools": json.loads(command("mise", "ls", "--global", "--installed", "--json")),
 }, sort_keys=True, indent=2))

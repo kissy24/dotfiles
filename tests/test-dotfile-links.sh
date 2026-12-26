@@ -6,6 +6,9 @@ REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 source "$REPO_ROOT/scripts/lib/dotfiles.sh"
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/dotfile-links-test.XXXXXX")
 trap 'rm -rf "$TMP_ROOT"' EXIT
+trap 'printf "Dotfile link assertion failed at line %s.\n" "$LINENO" >&2' ERR
+# Exercise the default configuration paths under each fixture home.
+unset XDG_CONFIG_HOME
 
 fixture_repo="$TMP_ROOT/repo"
 target_home="$TMP_ROOT/home"

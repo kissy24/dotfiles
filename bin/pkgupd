@@ -1,14 +1,14 @@
 #!/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
 
 case "$#:${1:-}" in
-    0:|1:--homebrew-only) ;;
+    0:|1:--mise-only) ;;
     1:--help|1:-h)
-        echo 'Usage: pkgupd [--homebrew-only]'
-        echo 'Homebrew、APT、uv、Bun、Lazy、Masonの更新を確認します。'
-        echo 'cleanup・autoclean は自動実行、autoremove は個別に確認します。'
+        echo 'Usage: pkgupd [--mise-only]'
+        echo 'mise、APT、uv、Bun、Lazy、Masonの更新を確認します。'
+        echo '--mise-only は mise 本体、開発ツール、Cask だけを確認します。'
         exit 0 ;;
-    *) echo 'Usage: pkgupd [--homebrew-only]' >&2; exit 2 ;;
+    *) echo 'Usage: pkgupd [--mise-only]' >&2; exit 2 ;;
 esac
 
 confirm() {
@@ -17,50 +17,163 @@ confirm() {
     read -r answer && [[ $answer == [Yy] ]]
 }
 
-# Keep automatic removal disabled even during explicit cleanup.
-export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTOREMOVE=1
-brew update
-export HOMEBREW_NO_AUTO_UPDATE=1
-outdated=$(brew outdated --verbose)
-if [ -n "$outdated" ]; then
-    printf '%s\n' "$outdated"
-    if confirm 'brew upgrade で実行時点の更新対象をすべて更新しますか？（表示後に対象や版が変わる場合があります）'; then
-        brew upgrade
-    fi
-fi
-echo 'brew cleanup で旧版とキャッシュを整理します。'
-brew cleanup
-removable=$(brew autoremove --dry-run)
-if [ -n "$removable" ]; then
-    printf '%s\n' "$removable"
-    if confirm 'brew autoremove で実行時点の不要な依存をすべて削除しますか？（表示後に対象が変わる場合があります）'; then
-        brew autoremove
-    fi
-fi
-if [ "$#" -eq 1 ]; then exit 0; fi
-
-if [ "$(uname -s)" = Linux ]; then
-    sudo apt-get update
-    apt list --upgradable
-    if confirm 'sudo apt-get upgrade で更新しますか？'; then
-        sudo apt-get upgrade
-    fi
-    sudo apt-get autoclean
-    sudo apt-get --simulate autoremove
-    if confirm 'sudo apt-get autoremove で不要な依存を削除しますか？'; then
-        sudo apt-get autoremove
-    fi
-fi
-
 # Resolve the deployed symlink so updates use this checkout from any directory.
-repo_root=$(python3 -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parents[1])' "$0")
+step="Locating the dotfiles checkout"
+trap 'printf "Error: %s failed. See the error above for details.\n" "$step" >&2' ERR
+repo_root=$(/usr/bin/python3 -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parents[1])' "$0")
 cd "$repo_root"
 # shellcheck source=scripts/lib/dotfiles.sh
 source "$repo_root/scripts/lib/dotfiles.sh"
 
-uv tool list --outdated --exclude-newer '7 days'
-if confirm 'uv管理の全ツールを7日待機で更新しますか？'; then
-    uv tool upgrade --all --no-build --exclude-newer '7 days'
+update_mise_binary() {
+    local binary metadata versions current candidate
+    binary=$(find_mise) || { echo "Error: Standalone mise was not found. Run ./setup.sh." >&2; return 1; }
+    check_mise_version "$binary"
+    if [ "$binary" != "$HOME/.local/bin/mise" ] || [ -L "$binary" ]; then
+        printf 'mise 本体は既存の導入元で更新してください (%s)。\n' "$binary"
+        return 0
+    fi
+
+    # The JSON "latest" uses the configured release age (7 days).
+    metadata=$(dotfiles_mise "$repo_root" version --json)
+    versions=$(python3 -I -c '
+import json, re, sys
+data = json.load(sys.stdin)
+candidate = data.get("latest") or ""
+current = data["version"].split()[0]
+def key(version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        sys.exit("Error: Could not determine a stable mise release after the waiting period.")
+    return tuple(map(int, version.split(".")))
+if not candidate:
+    print("Warning: Could not check the mise release after the waiting period.", file=sys.stderr)
+    candidate = current
+print(current, candidate if key(candidate) > key(current) else current)
+' <<< "$metadata")
+    read -r current candidate <<< "$versions"
+    printf 'mise %s\n' "$current"
+    if [ "$current" != "$candidate" ]; then
+        printf 'mise %s -> %s\n' "$current" "$candidate"
+        if confirm '表示したバージョンに mise 本体を更新しますか？'; then
+            dotfiles_mise "$repo_root" self-update --no-plugins --yes "$candidate"
+        fi
+    fi
+}
+
+update_mise_tools() {
+    local plan changes name version current
+    local -a versions=()
+    plan=$(dotfiles_mise "$repo_root" outdated --json)
+    changes=$(python3 -I -c '
+import json, re, sys
+from pathlib import Path
+
+config = Path(sys.argv[1]).resolve()
+for item in json.load(sys.stdin).values():
+    source = item.get("source", {})
+    if source.get("type") != "mise.toml" or Path(source["path"]).resolve() != config:
+        continue
+    name, latest, current = item["name"], item["latest"], item["current"]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]*", name) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", latest):
+        sys.exit(f"Error: Unexpected mise update candidate for {name!r}")
+    print(name, latest, current or "(未導入)")
+' "$repo_root/config/mise/config.toml" <<< "$plan")
+    if [ -z "$changes" ]; then return 0; fi
+    while read -r name version current; do
+        printf '%s %s -> %s\n' "$name" "$current" "$version"
+        versions+=("$name@$version")
+    done <<< "$changes"
+
+    if confirm '表示したバージョンの mise ツールをインストールしますか？'; then
+        dotfiles_mise "$repo_root" install --yes "${versions[@]}"
+    fi
+}
+
+update_mise_casks() {
+    local status owned name current plan revised
+    status=$(dotfiles_mise "$repo_root" bootstrap packages status --json)
+    owned=$(python3 -I -c '
+import json, re, sys
+for item in json.load(sys.stdin).get("brew-cask", {}).get("packages", []):
+    name, state = item["package"], item["state"]
+    if state not in {"installed", "missing", "skipped"}:
+        sys.exit("{}: {}".format(name, item.get("reason", state)))
+    if item.get("managed_by") == "mise" and state == "installed":
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_.+-]*", name):
+            sys.exit("Error: Unexpected Cask name")
+        print(name, item["installed_version"])
+' <<< "$status")
+    if [ -z "$owned" ]; then return 0; fi
+    while read -r name current <&3; do
+        plan=$(dotfiles_mise "$repo_root" bootstrap packages upgrade --dry-run "brew-cask:$name")
+        if ! grep -Fq "install cask $name/" <<< "$plan"; then continue; fi
+        printf '%s (現在 %s)\n%s\n' "$name" "$current" "$plan"
+        if confirm 'この Cask を更新しますか？（Cask の配布版は実行時点で決まります）'; then
+            revised=$(dotfiles_mise "$repo_root" bootstrap packages upgrade --dry-run "brew-cask:$name")
+            if [ "$revised" != "$plan" ]; then
+                printf '確認中に Cask %s の更新計画が変わったため、中止します。\n' "$name" >&2
+                return 1
+            fi
+            dotfiles_mise "$repo_root" bootstrap packages upgrade --yes "brew-cask:$name"
+        fi
+    done 3<<< "$owned"
+}
+
+step="Checking the mise release"
+update_mise_binary
+step="Checking mise tools"
+update_mise_tools
+step="Checking macOS Casks"
+if dotfiles_casks_available; then
+    update_mise_casks
+fi
+if [ "$#" -eq 1 ]; then exit 0; fi
+
+update_apt_packages() {
+    local available package name version description
+    local -a versions=()
+    if [ "$(id -u)" -eq 0 ]; then
+        apt-get update
+    else
+        sudo apt-get update
+    fi
+    available=$(LC_ALL=C apt list --upgradable)
+    while IFS= read -r package || [ -n "$package" ]; do
+        [[ $package =~ ^[a-z0-9][a-z0-9.+-]*$ ]] || continue
+        while read -r name version description; do
+            if [ "${name%%/*}" = "$package" ]; then
+                printf '%s %s %s\n' "$name" "$version" "$description"
+                versions+=("$package=$version")
+            fi
+        done <<< "$available"
+    done < "$repo_root/packages/apt.txt"
+    if [ "${#versions[@]}" -gt 0 ] && confirm '表示した APT パッケージを更新しますか？'; then
+        if [ "$(id -u)" -eq 0 ]; then
+            apt-get install --only-upgrade --no-remove -- "${versions[@]}"
+        else
+            sudo apt-get install --only-upgrade --no-remove -- "${versions[@]}"
+        fi
+    fi
+}
+
+if [ "$(uname -s)" = Linux ]; then
+    step="Checking Ubuntu prerequisites"
+    update_apt_packages
+fi
+
+step="Resolving the dotfiles tool versions"
+activate_dotfiles_mise_path "$repo_root"
+require_dotfiles_tool "$repo_root" uv
+require_dotfiles_tool "$repo_root" bun
+
+step="Checking uv-managed pre-commit"
+uv_plan=$(uv tool list --outdated --exclude-newer '7 days' --color never)
+uv_candidate=$(printf '%s\n' "$uv_plan" | awk '$1 == "pre-commit" && / \[latest: /')
+if [ -n "$uv_candidate" ]; then
+    printf '%s\n' "$uv_candidate"
+    if confirm 'uv 管理の pre-commit を7日待機で更新しますか？'; then
+        uv tool upgrade --no-build --exclude-newer '7 days' pre-commit
+    fi
 fi
 
 review_bun_update() (
@@ -87,6 +200,9 @@ review_bun_update() (
         echo 'BunのLSPに変更はありません。'
         exit 0
     fi
+    if ! confirm 'BunのLSP候補を監査して更新を検討しますか？'; then
+        exit 0
+    fi
     (cd "$tmp/candidate" && bun audit)
     if ! confirm '監査済みの変更を保存してLSPに適用しますか？'; then
         exit 0
@@ -104,13 +220,23 @@ review_bun_update() (
     echo 'LSPへの適用が完了しました。'
 )
 
-if confirm 'BunのLSPの更新候補を7日待機で作成し、差分と監査結果を確認しますか？'; then
-    review_bun_update
-fi
+step="Checking Bun language servers"
+review_bun_update
 
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+nvim_dir="$config_home/${NVIM_APPNAME:-nvim}"
+if [ ! "$nvim_dir" -ef "$repo_root/config/nvim" ]; then
+    printf 'Lazy と Mason の更新を保留します。%s はこの checkout の Neovim 設定を参照していません。\n' "$nvim_dir"
+    exit 0
+fi
+step="Resolving the dotfiles Neovim version"
+require_dotfiles_tool "$repo_root" nvim
+
+step="Checking lazy.nvim plugins"
 if confirm 'Lazyで候補を確認しますか？（Uで一括更新・ロック保存、qで画面を閉じ、:qaで戻る）'; then
     nvim -c 'Lazy check'
 fi
+step="Checking Mason packages"
 if confirm 'Masonで候補を確認しますか？（Uで一括更新、qで画面を閉じ、:qaで戻る）'; then
     nvim -c MasonUpdate -c Mason
 fi

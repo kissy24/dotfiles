@@ -68,6 +68,7 @@ class ParentLinkTests(unittest.TestCase):
     def run_command(self, *args):
         env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.data), PYTHONDONTWRITEBYTECODE='1')
         env.pop('CODEX_HOME', None)
+        env.pop('XDG_CONFIG_HOME', None)
         return subprocess.run(args, env=env, text=True, capture_output=True)
 
     def shell(self, function, force=0):

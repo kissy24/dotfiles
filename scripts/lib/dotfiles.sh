@@ -28,7 +28,16 @@ managed_dotfile_links() {
 .config/rio/config.toml config/rio/config.toml
 .config/lazygit/config.yml config/lazygit/config.yml
 .config/gh/config.yml config/gh/config.yml
+.config/mise/config.toml config/mise/config.toml
 EOF
+}
+
+# mise follows XDG_CONFIG_HOME. Keep the other links at their existing paths.
+mise_config_home() {
+    case "${XDG_CONFIG_HOME:-}" in
+        /*) printf '%s\n' "${XDG_CONFIG_HOME%/}" ;;
+        *) printf '%s\n' "$1/.config" ;;
+    esac
 }
 
 # Do not mutate a managed leaf through a symlinked parent inside the target home.
@@ -84,13 +93,22 @@ migrate_service_directory() (
 )
 
 create_symlinks() {
-    local repo_root=$1 target_home=$2 force=$3 legacy_root=${4:-}
-    local path source_path src dest parent link backup
+    local repo_root=$1 target_home=$2 force=$3 legacy_root=${4:-} scope=${5:-all}
+    local path source_path src dest parent link backup link_home link_path
 
     echo "Creating symlinks..."
     while read -r path source_path; do
         src="$repo_root/$source_path"
-        dest="$target_home/$path"
+        link_home=$target_home
+        link_path=$path
+        if [ "$path" = .config/mise/config.toml ]; then
+            [ "$scope" != other ] || continue
+            link_home=$(mise_config_home "$target_home")
+            link_path=mise/config.toml
+        elif [ "$scope" = mise ]; then
+            continue
+        fi
+        dest="$link_home/$link_path"
         case "$path" in
             .config/gh/config.yml|.config/lazygit/config.yml)
                 parent=${path%/*}
@@ -102,7 +120,7 @@ create_symlinks() {
                 fi
                 ;;
         esac
-        if has_symlink_parent "$target_home" "$path"; then
+        if [ -L "$link_home" ] || has_symlink_parent "$link_home" "$link_path"; then
             echo "- Skipping path below a directory link: $dest"
             continue
         fi
@@ -134,12 +152,18 @@ create_symlinks() {
 
 remove_symlinks() {
     local repo_root=$1 target_home=$2
-    local path source_path dest link
+    local path source_path dest link link_home link_path
 
     echo "Removing managed symlinks..."
     while read -r path source_path; do
-        dest="$target_home/$path"
-        if has_symlink_parent "$target_home" "$path"; then
+        link_home=$target_home
+        link_path=$path
+        if [ "$path" = .config/mise/config.toml ]; then
+            link_home=$(mise_config_home "$target_home")
+            link_path=mise/config.toml
+        fi
+        dest="$link_home/$link_path"
+        if [ -L "$link_home" ] || has_symlink_parent "$link_home" "$link_path"; then
             echo "- Skipping path below a directory link: $dest"
             continue
         fi
@@ -162,10 +186,176 @@ remove_symlinks() {
 
 # Retain parent directory links unless explicit migration runs before deployment.
 deploy_dotfiles() {
-    local repo_root=$1 target_home=$2 force=$3
+    local repo_root=$1 target_home=$2 force=$3 scope=${4:-all}
     local data_home=${XDG_DATA_HOME:-$target_home/.local/share}
-    create_symlinks "$repo_root" "$target_home" "$force" "$data_home/dotfiles/current" || return
+    create_symlinks "$repo_root" "$target_home" "$force" "$data_home/dotfiles/current" "$scope" || return
     echo "Configuration links point to checkout: $repo_root"
+}
+
+find_mise() {
+    local binary resolved
+    if [ -x "$HOME/.local/bin/mise" ] && [ -f "$HOME/.local/bin/mise" ]; then
+        binary="$HOME/.local/bin/mise"
+    else
+        binary=$(type -P mise) || return
+    fi
+    case "$binary" in /*) ;; *) return 1 ;; esac
+    resolved=$(/usr/bin/python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$binary") || return
+    case "$resolved" in
+        */Cellar/mise/*|*/Homebrew/*|*/.linuxbrew/*|*/homebrew/*) return 1 ;;
+    esac
+    printf '%s\n' "$binary"
+}
+
+check_mise_version() (
+    local version
+    cd / || return
+    clear_mise_environment
+    version=$("$1" --version) || return
+    if ! /usr/bin/python3 -I -c '
+import re, sys
+m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)(?:\s|$)", sys.argv[1])
+sys.exit(m is None or tuple(map(int, m.groups())) < (2026, 12, 18))
+' "$version"; then
+        echo "Error: mise 2026.12.18 or later is required. Update $1 using its installation method." >&2
+        return 1
+    fi
+)
+
+install_mise() (
+    local binary platform digest download bin_dir="$HOME/.local/bin"
+    if binary=$(find_mise); then
+        check_mise_version "$binary"
+        return
+    fi
+    binary="$bin_dir/mise"
+    if has_symlink_parent "$HOME" .local/bin/mise || [ -e "$binary" ] || [ -L "$binary" ]; then
+        echo "Error: Cannot install mise safely at $binary. Move the existing entry aside, or add a standalone mise to PATH." >&2
+        return 1
+    fi
+    # v2026.12.18 includes the fixes for GHSA-88vw-p7pp-r9v8 and GHSA-6mpx-394w-6p3x.
+    local release=v2026.12.18
+    case "$(uname -sm)" in
+        "Darwin arm64") platform=macos-arm64; digest=3ba40da0d135d35a5c32813a5cbea054ef42ff3b9b9051a93fa90bd541f75ac6 ;;
+        "Darwin x86_64") platform=macos-x64; digest=fbfcc5dd584f62c90809318b5a76efd66221f6cd752af9f4908ab193e01b2b2b ;;
+        "Linux aarch64"|"Linux arm64") platform=linux-arm64; digest=e8588cfda7830a6970146e1de6d23dd4d8f5d8ad03c29555df485cec5ab64c67 ;;
+        "Linux x86_64") platform=linux-x64; digest=a893a2fe6f59886986587b6aaa982cd0d7f978eba68b30a5e0959ad564183438 ;;
+        *) echo "Error: No supported mise release for $(uname -sm)." >&2; return 1 ;;
+    esac
+    mkdir -p "$bin_dir" || return
+    download=$(mktemp "$bin_dir/mise.download.XXXXXX") || return
+    trap 'rm -f "$download"' EXIT
+    curl -q --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        "https://github.com/jdx/mise/releases/download/$release/mise-$release-$platform" --output "$download" || return
+    # os.link publishes the verified binary atomically and refuses to replace an existing path.
+    /usr/bin/python3 -I -c '
+from pathlib import Path
+import hashlib, os, sys
+src, digest, dest = sys.argv[1:]
+if hashlib.sha256(Path(src).read_bytes()).hexdigest() != digest:
+    sys.exit("Error: mise download SHA-256 mismatch.")
+os.chmod(src, 0o755)
+os.link(src, dest)
+' "$download" "$digest" "$binary" || return
+    check_mise_version "$binary"
+)
+
+clear_mise_environment() {
+    local name
+    for name in "${!MISE_@}"; do
+        case "$name" in
+            MISE_DATA_DIR|MISE_INSTALLS_DIR|MISE_CACHE_DIR|MISE_SHIMS_DIR|MISE_STATE_DIR) ;;
+            *) unset "$name" ;;
+        esac
+    done
+    unset "${!__MISE_@}"
+}
+
+# Keep package operations independent of the caller's project and user/system mise config.
+dotfiles_mise() (
+    local repo_root=$1 binary
+    shift
+    binary=$(find_mise) || { echo "Error: Standalone mise was not found. Run ./setup.sh." >&2; return 1; }
+    clear_mise_environment
+    cd / || return
+    export MISE_CEILING_PATHS=/ MISE_CONFIG_DIR=/dev/null MISE_SYSTEM_CONFIG_DIR=/dev/null
+    export MISE_GLOBAL_CONFIG_FILE="$repo_root/config/mise/config.toml"
+    export MISE_SYSTEM_CONFIG_FILE=/dev/null/config.toml
+    "$binary" "$@"
+)
+
+activate_dotfiles_mise_path() {
+    local tool_paths tool_dir prefix=''
+    tool_paths=$(dotfiles_mise "$1" bin-paths) || return
+    while IFS= read -r tool_dir; do
+        [ -n "$tool_dir" ] || continue
+        prefix="$prefix$tool_dir:"
+    done <<< "$tool_paths"
+    export PATH="$prefix$HOME/.local/bin:$PATH"
+}
+
+require_dotfiles_tool() {
+    local repo_root=$1 tool=$2 expected actual
+    if expected=$(dotfiles_mise "$repo_root" which "$tool") &&
+        actual=$(type -P "$tool") &&
+        [ "$(type -t "$tool")" = file ] &&
+        [ -x "$expected" ] && [ "$actual" -ef "$expected" ]; then
+        return 0
+    fi
+    printf 'Error: %s did not resolve to the checkout-managed mise tool. Run ./setup.sh to install it and check your PATH.\n' "$tool" >&2
+    return 1
+}
+
+dotfiles_casks_available() {
+    [ "$(uname -s)" = Darwin ] || return 1
+    # On Apple Silicon mise and Homebrew use the same Caskroom. Check standard
+    # installations even if a terminal no longer puts Homebrew on PATH.
+    if type -P brew >/dev/null || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]; then
+        echo "Keeping existing macOS app and font management while Homebrew is installed." >&2
+        return 1
+    fi
+}
+
+install_dotfiles_casks() {
+    local repo_root=$1 state candidates token path
+    local -a packages=()
+    dotfiles_casks_available || return 0
+    state=$(dotfiles_mise "$repo_root" bootstrap packages status --json) || return
+    candidates=$(python3 -I -c '
+import json, sys
+for package in json.load(sys.stdin).get("brew-cask", {}).get("packages", []):
+    if package["state"] == "missing":
+        print(package["package"])
+    elif package["state"] not in {"installed", "skipped"}:
+        sys.exit("{}: {}".format(package["package"], package.get("reason", package["state"])))
+' <<< "$state") || return
+    while IFS= read -r token; do
+        [ -n "$token" ] || continue
+        # These targets can exist without any cask receipt. Leave them in place.
+        case "$token" in
+            rio)
+                for path in /Applications/rio.app "$HOME/Applications/rio.app" \
+                    /opt/homebrew/bin/rio "$HOME/.terminfo/72/rio"; do
+                    if [ -e "$path" ] || [ -L "$path" ]; then
+                        echo "Skipping Rio because an unmanaged target exists at $path." >&2
+                        continue 2
+                    fi
+                done
+                ;;
+            font-udev-gothic-nf)
+                for path in "$HOME"/Library/Fonts/UDEVGothic*NF* /Library/Fonts/UDEVGothic*NF*; do
+                    if [ -e "$path" ] || [ -L "$path" ]; then
+                        echo "Skipping the UDEV Gothic font because an unmanaged font exists at $path." >&2
+                        continue 2
+                    fi
+                done
+                ;;
+        esac
+        packages+=("brew-cask:$token")
+    done <<< "$candidates"
+    if [ "${#packages[@]}" -gt 0 ]; then
+        dotfiles_mise "$repo_root" bootstrap packages apply --manager brew-cask --yes "${packages[@]}"
+    fi
 }
 
 # Check before generating a candidate and again when installing it.

@@ -9,10 +9,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTFILES_SYSTEM_PATH: /usr/bin:/bin:/usr/sbin:/sbin
+
 jobs:
   validate:
     name: Validate on ubuntu-latest
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -28,48 +36,30 @@ jobs:
           done
           ./tests/smoke-test.sh --before-setup
 
-      - name: Exercise the official first-time Homebrew install
+      - name: Run initial setup and verify repeated forced setup without Homebrew
         shell: bash
         run: |
-          # Use the same installation path as a new Ubuntu user on this disposable VM.
-          prefix=/home/linuxbrew/.linuxbrew
-          if command -v brew >/dev/null 2>&1 && [ "$(brew --prefix)" != "$prefix" ]; then
-            echo "The runner uses an unexpected Homebrew prefix." >&2
+          export PATH="$DOTFILES_SYSTEM_PATH"
+          if command -v brew; then
+            echo "Homebrew is on the setup PATH." >&2
             exit 1
           fi
-          if [ -d "$prefix" ]; then
-            sudo mv "$prefix" "$RUNNER_TEMP/preinstalled-homebrew"
+          if [ -e "$HOME/.local/bin/mise" ] || [ -L "$HOME/.local/bin/mise" ]; then
+            mv "$HOME/.local/bin/mise" "$RUNNER_TEMP/preinstalled-mise"
           fi
-          hash -r
-          if command -v brew >/dev/null 2>&1; then
-            echo "Homebrew is still on PATH after moving the preinstalled prefix." >&2
+          if command -v mise; then
+            echo "mise is on the initial setup PATH." >&2
             exit 1
           fi
-
-      - name: Prepare Homebrew
-        shell: bash
-        run: |
-          if ! command -v brew >/dev/null 2>&1; then
-            if [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-              sudo apt-get update
-              sudo apt-get install -y build-essential curl file git
-              curl --fail --silent --show-error --location --proto '=https' \
-                https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh \
-                --output "$RUNNER_TEMP/homebrew-install.sh"
-              NONINTERACTIVE=1 /bin/bash "$RUNNER_TEMP/homebrew-install.sh"
-            fi
-            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
-          fi
-          prefix=$(brew --prefix)
-          printf '%s\n' "$prefix/bin" "$prefix/sbin" >> "$GITHUB_PATH"
-
-      - name: Run complete setup twice
-        shell: bash
-        run: |
           export CODEX_HOME="$RUNNER_TEMP/dotfiles-codex"
           legacy="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles-lsp/native/current"
           mkdir -p "$legacy"
           printf 'old LSP installation\n' > "$legacy/original"
+          ./setup.sh
+          test -x "$HOME/.local/bin/mise"
+          # shellcheck disable=SC1091
+          source scripts/lib/dotfiles.sh
+          activate_dotfiles_mise_path "$PWD"
           ./setup.sh --force
           test ! -e "$CODEX_HOME"
           test ! -L "$CODEX_HOME"
@@ -81,11 +71,14 @@ jobs:
           diff -u "$RUNNER_TEMP/setup-first.json" "$RUNNER_TEMP/setup-second.json"
           git diff --exit-code -- config/nvim/lazy-lock.json
           grep -qx 'old LSP installation' "$legacy/original"
-          uv tool dir --bin >> "$GITHUB_PATH"
 
       - name: Check settings and tool behavior
         shell: bash
         run: |
+          export PATH="$DOTFILES_SYSTEM_PATH"
+          # shellcheck disable=SC1091
+          source scripts/lib/dotfiles.sh
+          activate_dotfiles_mise_path "$PWD"
           for script in config/zsh/.zshenv config/zsh/.zshrc tests/test-zsh-prompt.zsh; do zsh -n "$script"; done
           python="$(uv --no-config python find --system --managed-python --no-python-downloads 3.13)"
           test "$(uv tool dir)/pre-commit/bin/python" -ef "$python"
@@ -100,27 +93,94 @@ jobs:
       - name: Run repository checks
         shell: bash
         run: |
+          export PATH="$DOTFILES_SYSTEM_PATH"
+          # shellcheck disable=SC1091
+          source scripts/lib/dotfiles.sh
+          activate_dotfiles_mise_path "$PWD"
+          tool_bin=$(uv tool dir --bin)
+          export PATH="$tool_bin:$PATH"
+          git diff --check
           pre-commit run --all-files
           pre-commit run betterleaks-working-tree --hook-stage manual --all-files
 
-      - name: Check standard Homebrew update commands
+      - name: Check mise discovery and updates with closed stdin
         shell: bash
         run: |
-          brew bundle check --no-upgrade
-          brew update
-          brew outdated
-          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade ripgrep
-          brew bundle check --no-upgrade
+          export PATH="$DOTFILES_SYSTEM_PATH"
+          # shellcheck disable=SC1091
+          source scripts/lib/dotfiles.sh
+          dotfiles_mise "$PWD" ls --global --installed
+          dotfiles_mise "$PWD" outdated --json
+          ./bin/pkgupd --mise-only </dev/null
 
       - name: Verify safe uninstallation
         shell: bash
         run: |
+          export PATH="$DOTFILES_SYSTEM_PATH"
           export CODEX_HOME="$RUNNER_TEMP/dotfiles-codex"
           ./uninstall.sh
           test ! -L "$HOME/.zshrc"
           test ! -L "$HOME/.config/nvim"
           test ! -L "$HOME/.config/gh/config.yml"
+          test ! -L "${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml"
           test ! -e "$CODEX_HOME"
           test ! -L "$CODEX_HOME"
           test -x .git/hooks/pre-commit
-          brew bundle check --no-upgrade
+          test -x "$HOME/.local/bin/mise"
+          # shellcheck disable=SC1091
+          source scripts/lib/dotfiles.sh
+          for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go; do
+            executable=$(dotfiles_mise "$PWD" which "$tool")
+            test -x "$executable"
+          done
+
+  macos-casks:
+    name: Validate Casks on macos-15
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rio and UDEV Gothic with mise without Homebrew
+        shell: bash
+        run: |
+          export PATH="$DOTFILES_SYSTEM_PATH"
+          # Move the preinstalled prefix only on this disposable Apple Silicon runner.
+          test "$(uname -m)" = arm64
+          if [ -d /opt/homebrew ]; then
+            sudo mv /opt/homebrew "$RUNNER_TEMP/preinstalled-homebrew"
+          fi
+          if command -v brew || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]; then
+            echo "Homebrew is still available after moving the preinstalled prefix." >&2
+            exit 1
+          fi
+          if [ -e "$HOME/.local/bin/mise" ] || [ -L "$HOME/.local/bin/mise" ]; then
+            mv "$HOME/.local/bin/mise" "$RUNNER_TEMP/preinstalled-mise"
+          fi
+          # shellcheck disable=SC1091
+          source scripts/lib/dotfiles.sh
+          install_mise
+          install_dotfiles_casks "$PWD"
+          test -d /Applications/rio.app
+          test -x /opt/homebrew/bin/rio
+          /opt/homebrew/bin/rio --version
+          cask_state() {
+            stat -f '%i:%m %N' /Applications/rio.app /opt/homebrew/bin/rio "$HOME"/Library/Fonts/UDEVGothic*NF*.ttf
+          }
+          cask_state > "$RUNNER_TEMP/casks-first.txt"
+          dotfiles_mise "$PWD" bootstrap packages status --json > "$RUNNER_TEMP/casks-first.json"
+          python3 -c '
+          import json, sys
+          packages = json.load(sys.stdin)["brew-cask"]["packages"]
+          installed = {p["package"] for p in packages if p["state"] == "installed" and p.get("managed_by") == "mise"}
+          if not {"rio", "font-udev-gothic-nf"} <= installed:
+              sys.exit(f"Expected both Casks to be managed by mise, got {sorted(installed)}")
+          ' < "$RUNNER_TEMP/casks-first.json"
+          install_dotfiles_casks "$PWD"
+          cask_state > "$RUNNER_TEMP/casks-second.txt"
+          dotfiles_mise "$PWD" bootstrap packages status --json > "$RUNNER_TEMP/casks-second.json"
+          diff -u "$RUNNER_TEMP/casks-first.txt" "$RUNNER_TEMP/casks-second.txt"
+          diff -u "$RUNNER_TEMP/casks-first.json" "$RUNNER_TEMP/casks-second.json"

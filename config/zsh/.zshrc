@@ -1,17 +1,13 @@
 # ~/.zshrc
-# ユーザー単位でインストールしたCLI
-[ -d "$HOME/.local/bin" ] && export PATH="$HOME/.local/bin:$PATH"
-[ -d "$HOME/bin" ] && export PATH="$HOME/bin:$PATH"
-
-# Homebrew (Apple Silicon, Intel macOS, Linux)
-if command -v brew >/dev/null 2>&1; then
-    eval "$(brew shellenv zsh)"
-elif [[ -x /opt/homebrew/bin/brew ]]; then
-    eval "$(/opt/homebrew/bin/brew shellenv zsh)"
-elif [[ -x /usr/local/bin/brew ]]; then
-    eval "$(/usr/local/bin/brew shellenv zsh)"
-elif [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
-    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv zsh)"
+# ユーザー単位でインストールしたCLIとmise
+typeset -U path PATH
+[[ -d "$HOME/.local/bin" ]] && path=("$HOME/.local/bin" $path)
+[[ -d "$HOME/bin" ]] && path=("$HOME/bin" $path)
+if command -v mise >/dev/null 2>&1; then
+    if _dotfiles_mise_activation=$(mise activate zsh); then
+        eval "$_dotfiles_mise_activation"
+    fi
+    unset _dotfiles_mise_activation
 fi
 
 # キャッシュを使いつつ、毎回権限を検査して安全でない補完を除外する。
@@ -118,7 +114,9 @@ fi
 unset zsh_completion_dir
 
 # fzf標準連携 (Ctrl-R: 履歴、Ctrl-T: ファイル、Alt-C: ディレクトリ)
-source <(fzf --zsh)
+if command -v fzf >/dev/null 2>&1; then
+    source <(fzf --zsh)
+fi
 
 # 1行目にパス・Git・時刻、2行目に直前の終了状態を表示する。
 autoload -Uz add-zsh-hook
@@ -179,7 +177,9 @@ add-zsh-hook preexec _dotfiles_prompt_preexec
 add-zsh-hook precmd _dotfiles_prompt_precmd
 
 # zoxide連携
-eval "$(zoxide init zsh)"
+if command -v zoxide >/dev/null 2>&1; then
+    eval "$(zoxide init zsh)"
+fi
 
 # マシン固有の設定（Git・setup.shの管理対象外）
 if [[ -r "$HOME/.zshrc.local" ]]; then
