@@ -76,6 +76,19 @@ printf '#!/bin/sh\necho 1000\n' > "$tmp/bin/id"
 for executable in lazygit rg gh herdr zoxide fzf nvim uv; do
     printf '#!/bin/sh\n[ "$*" = --version ]\n' > "$tmp/managed-bin/$executable"
 done
+cat > "$tmp/managed-bin/osv-scanner" <<'OSV'
+#!/bin/sh
+set -eu
+[ "$#" -eq 1 ]
+[ "$1" = --version ]
+printf '%s\n' "$1" >> "$HOME/osv-scanner-calls"
+exit "$OSV_SCANNER_VERSION_STATUS"
+OSV
+cat > "$tmp/bin/osv-scanner" <<'OSV'
+#!/bin/sh
+echo called >> "$HOME/legacy-osv-scanner-calls"
+exit 0
+OSV
 printf '#!/bin/sh\n[ "$*" = version ]\n' > "$tmp/managed-bin/go"
 chmod +x "$tmp/bin/"* "$tmp/managed-bin/"*
 cp "$tmp/managed-bin/bun" "$tmp/managed-bin/different-tool"
@@ -92,6 +105,7 @@ run_setup() (
         TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         UV_INSTALL_CALLS="$tmp/uv-install-calls" PRE_COMMIT_FIXTURE="$tmp/pre-commit" \
         PYTHON_INSTALL_STATUS="${PYTHON_INSTALL_STATUS:-0}" TOOL_INSTALL_STATUS="${TOOL_INSTALL_STATUS:-0}" \
+        OSV_SCANNER_VERSION_STATUS="${OSV_SCANNER_VERSION_STATUS:-0}" \
         "$root/setup.sh" "$@" > "$tmp/setup.log" 2>&1
 )
 
@@ -277,6 +291,7 @@ printf 'personal config\n' > "$codex_home/config.toml"
 legacy_codex_link="$root/codex/AGENTS.md"
 ln -s "$legacy_codex_link" "$codex_home/AGENTS.md"
 for option in '' --force; do
+    : > "$tmp/home/osv-scanner-calls"
     SETUP_TEST_CODEX_HOME="$codex_home" run_setup ${option:+"$option"}
     test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
     test ! -L "$codex_home/config.toml"
@@ -285,8 +300,19 @@ for option in '' --force; do
     test -z "$(find "$codex_home" -mindepth 1 -maxdepth 1 ! -name config.toml ! -name AGENTS.md -print)"
     grep -Fxq 'install --hook-type pre-commit --hook-type commit-msg --install-hooks' "$tmp/home/installed-hooks"
     cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
+    test "$(cat "$tmp/home/osv-scanner-calls")" = --version
     unlink "$tmp/home/installed-hooks"
 done
+
+# A failing mise scanner must stop setup even when a legacy executable is available.
+: > "$tmp/home/osv-scanner-calls"
+status=0
+OSV_SCANNER_VERSION_STATUS=46 run_setup || status=$?
+test "$status" -eq 46
+grep -Fq 'Checking installed CLI tools failed.' "$tmp/setup.log"
+test "$(cat "$tmp/home/osv-scanner-calls")" = --version
+test ! -e "$tmp/home/legacy-osv-scanner-calls"
+unlink "$tmp/home/installed-hooks"
 
 # A missing launcher must not trigger a reinstall over an existing tool.
 unlink "$tmp/home/bin/pre-commit"

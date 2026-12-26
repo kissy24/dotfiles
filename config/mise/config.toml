@@ -10,6 +10,11 @@ bun = "latest"
 uv = "latest"
 go = "latest"
 
+[tools.osv-scanner]
+version = "latest"
+slsa_signer_identity = "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0"
+slsa_signer_issuer = "https://token.actions.githubusercontent.com"
+
 # Use the upstream release backends even when a same-name plugin is installed.
 [tool_alias]
 lazygit = "aqua:jesseduffield/lazygit"
@@ -22,6 +27,7 @@ neovim = "aqua:neovim/neovim"
 bun = "core:bun"
 uv = "aqua:astral-sh/uv"
 go = "core:go"
+osv-scanner = "aqua:google/osv-scanner"
 
 [settings]
 minimum_release_age = "7d"

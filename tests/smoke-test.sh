@@ -83,9 +83,10 @@ echo "Checking CLI startup..."
 git --version >/dev/null
 lazygit --version >/dev/null
 gh --version >/dev/null
-for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go; do
+for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go osv-scanner; do
     test "$(command -v "$tool")" -ef "$(mise which "$tool")"
 done
+osv-scanner --version >/dev/null
 
 echo "Checking that project mise versions take precedence..."
 mkdir -p "$TMP_ROOT/mise-project"

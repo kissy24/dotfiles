@@ -129,7 +129,7 @@ jobs:
           test -x "$HOME/.local/bin/mise"
           # shellcheck disable=SC1091
           source scripts/lib/dotfiles.sh
-          for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go; do
+          for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go osv-scanner; do
             executable=$(dotfiles_mise "$PWD" which "$tool")
             test -x "$executable"
           done
