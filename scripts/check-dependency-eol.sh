@@ -3,7 +3,6 @@ set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 GITHUB_API_URL=${GITHUB_API_URL:-https://api.github.com}
-HOMEBREW_FORMULA_API_URL=${HOMEBREW_FORMULA_API_URL:-https://formulae.brew.sh/api/formula}
 HOMEBREW_CASK_API_URL=${HOMEBREW_CASK_API_URL:-https://formulae.brew.sh/api/cask}
 
 TMP_ROOT=$(mktemp -d)
@@ -41,8 +40,11 @@ print(f"OK: {name}")
 collect_github_repositories() {
     {
         # These upstreams are used through their package managers.
-        printf '%s\n' Homebrew/install Homebrew/brew astral-sh/python-build-standalone pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman golang/tools mason-org/mason-registry raphamorim/rio
-        printf '%s\n' yuru7/udev-gothic
+        printf '%s\n' jdx/mise oven-sh/bun golang/go astral-sh/python-build-standalone \
+            pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman \
+            golang/tools mason-org/mason-registry raphamorim/rio yuru7/udev-gothic
+        sed -nE 's#^[[:space:]]*[[:alnum:]_-]+[[:space:]]*=[[:space:]]*"aqua:([[:alnum:]_.-]+/[[:alnum:]_.-]+)".*#\1#p' \
+            "$REPO_ROOT/config/mise/config.toml"
         sed -nE "s/^[[:space:]]*[{'\"]?[[:space:]]*['\"]([[:alnum:]_.-]+\/[[:alnum:]_.-]+)['\"].*/\1/p" \
             "$REPO_ROOT"/config/nvim/lua/plugins/*.lua
         sed -nE 's#.*https://github\.com/([[:alnum:]_.-]+/[[:alnum:]_.-]+)(\.git)?.*#\1#p' \
@@ -79,17 +81,17 @@ check_github_repositories() {
     done < "$repositories_file"
 }
 
-check_homebrew_packages() {
-    local directive=$1 type=$2 api_url=$3
-    local packages_file=$TMP_ROOT/$directive
+check_casks() {
+    local packages_file=$TMP_ROOT/casks.txt
     local package response
 
-    sed -nE "s/^[[:space:]]*$directive \"([^\"]+)\".*/\\1/p" "$REPO_ROOT/Brewfile" | sort -u > "$packages_file"
-    echo "Checking Homebrew $type lifecycle metadata..."
+    sed -nE 's/^[[:space:]]*"brew-cask:([[:alnum:]_.+-]+)"[[:space:]]*=.*/\1/p' \
+        "$REPO_ROOT/config/mise/config.toml" | sort -u > "$packages_file"
+    echo "Checking Homebrew cask lifecycle metadata..."
     while IFS= read -r package; do
         [[ -n $package ]] || continue
-        if ! response=$(fetch "$api_url/$package.json"); then
-            echo "ERROR: Could not read Homebrew $type metadata: $package" >&2
+        if ! response=$(fetch "$HOMEBREW_CASK_API_URL/$package.json"); then
+            echo "ERROR: Could not read Homebrew cask metadata: $package" >&2
             failures=$((failures + 1))
             continue
         fi
@@ -99,8 +101,7 @@ check_homebrew_packages() {
 }
 
 check_github_repositories
-check_homebrew_packages brew formula "$HOMEBREW_FORMULA_API_URL"
-check_homebrew_packages cask cask "$HOMEBREW_CASK_API_URL"
+check_casks
 
 if (( failures > 0 )); then
     echo "Dependency EOL check failed with $failures error(s)." >&2

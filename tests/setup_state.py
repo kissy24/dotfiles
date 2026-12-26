@@ -59,5 +59,6 @@ if (lsp / "node_modules/.bin/typescript-language-server").exists():
 print(json.dumps({
     "links": links, "backups": backups, "hooks": hooks,
     "nvim_heads": plugins, "mason_receipts": mason_servers,
-    "brew_versions": sorted(command("brew", "list", "--versions").splitlines()),
+    "mise_version": command("mise", "--version"),
+    "mise_tools": json.loads(command("mise", "ls", "--global", "--installed", "--json")),
 }, sort_keys=True, indent=2))

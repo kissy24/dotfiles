@@ -6,55 +6,35 @@
 
 <p align="center">macOS・Ubuntu・WSL 向けの設定ファイルとセットアップ用スクリプトです。</p>
 
-## 導入
+## 前提
 
-Homebrew を用意してから実行してください。必要なパッケージを導入し、設定ファイルへのリンクを作成します。
+- macOS は Apple Command Line Tools が必要です。Ubuntu/WSL は `apt-get` を使います。
+- macOS のGUIアプリとフォントは mise が管理します。Homebrew が検出される間は、重複導入を避けるためGUIパッケージを保留します。
+- Homebrew から移行する場合は、[移行手順](docs/migrate-homebrew-to-mise.md)を先に確認してください。
+- WSL は `.wslconfig` の設定によって Linux GUI が無効になる場合があります。
 
-WSL では `.wslconfig` が適用されると、Linux GUI が無効になる場合があります。
+## セットアップ
 
 ```sh
 ./setup.sh
 ```
 
-<details>
-<summary>AI への質問例</summary>
-
-```text
-`setup.sh` と関連スクリプトを読み、この環境で必要な事前準備と既存設定への影響を教えてください。
-WSL なら `.wslconfig` で Linux GUI が無効になる条件も確認してください。
-環境が不明なら質問し、セットアップや設定変更はしないでください。
-```
-
-</details>
+既存の設定をバックアップして置き換える場合は `./setup.sh --force` を使います。完了後にターミナルを再起動してください。
 
 ## 更新
-
-管理対象のツールやパッケージを更新します。更新を見送っても、旧版やキャッシュは整理されます。
 
 ```sh
 pkgupd
 ```
 
-<details>
-<summary>AI への質問例</summary>
-
-```text
-`bin/pkgupd` を読み、更新対象と確認が必要な操作を教えてください。
-更新を見送っても自動で整理される旧版やキャッシュも説明してください。
-環境が不明なら質問し、更新や削除はしないでください。
-```
-
-</details>
-
 ## 解除
-
-管理対象の設定リンクを解除します。パッケージとバックアップは残ります。
-
-Windows 側の `.wslconfig` は、パスと内容がこの WSL 環境の配備記録と一致する場合だけ削除します。
 
 ```sh
 ./uninstall.sh
 ```
+
+設定リンクを解除します。導入済みツール、アプリ、フォントとバックアップは残ります。
+Windows側の `.wslconfig` は、パスと内容がこのWSL環境の配備記録と一致する場合だけ削除します。
 
 ---
 

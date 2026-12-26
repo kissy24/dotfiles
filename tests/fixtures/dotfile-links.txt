@@ -1,6 +1,7 @@
 .zshrc config/zsh/.zshrc
 .zshenv config/zsh/.zshenv
 .local/bin/pkgupd bin/pkgupd
+.config/mise/config.toml config/mise/config.toml
 .config/herdr/config.toml config/herdr/config.toml
 .config/nvim config/nvim
 .config/rio/config.toml config/rio/config.toml

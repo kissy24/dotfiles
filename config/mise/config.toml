@@ -1,0 +1,32 @@
+[tools]
+lazygit = "latest"
+ripgrep = "latest"
+gh = "latest"
+herdr = "latest"
+zoxide = "latest"
+fzf = "latest"
+neovim = "latest"
+bun = "latest"
+uv = "latest"
+go = "latest"
+
+# Use the upstream release backends even when a same-name plugin is installed.
+[tool_alias]
+lazygit = "aqua:jesseduffield/lazygit"
+ripgrep = "aqua:BurntSushi/ripgrep"
+gh = "aqua:cli/cli"
+herdr = "aqua:herdrdev/herdr"
+zoxide = "aqua:ajeetdsouza/zoxide"
+fzf = "aqua:junegunn/fzf"
+neovim = "aqua:neovim/neovim"
+bun = "core:bun"
+uv = "aqua:astral-sh/uv"
+go = "core:go"
+
+[settings]
+minimum_release_age = "7d"
+auto_install = false
+
+[bootstrap.packages]
+"brew-cask:rio" = { os = "macos", adopt = true }
+"brew-cask:font-udev-gothic-nf" = { os = "macos" }

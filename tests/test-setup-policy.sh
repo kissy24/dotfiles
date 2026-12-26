@@ -1,26 +1,48 @@
 #!/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+source_root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin" "$tmp/home"
+trap 'cat "$tmp/setup.log" >&2' ERR
+root="$tmp/checkout"
+mkdir -p "$tmp/bin" "$tmp/home" "$tmp/project" "$tmp/managed-bin" "$root"
+cp -R "$source_root/"{setup.sh,scripts,config,packages,bin} "$root/"
+printf '[tools]\nnode = "latest"\n[env]\nUNTRUSTED_PROJECT = "yes"\n' > "$tmp/project/mise.toml"
 
-cat > "$tmp/bin/brew" <<'BREW'
+cat > "$tmp/bin/mise" <<'MISE'
 #!/bin/bash
 set -eu
 test -z "${GITHUB_TOKEN+x}${GH_TOKEN+x}"
-if [ "$1" = shellenv ]; then
-    test "$2" = bash
+if [ "$*" = --version ]; then
+    echo '2026.12.18 linux-x64 (2026-12-25)'
     exit 0
 fi
-test "$HOMEBREW_NO_INSTALL_CLEANUP" = 1
-test "$HOMEBREW_NO_AUTOREMOVE" = 1
-test -z "${HOMEBREW_BUNDLE_INSTALL_CLEANUP:-}${HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP:-}"
-test "$#" -eq 4
-test "$*" = "bundle install --no-upgrade --file=$FIXTURE_ROOT/Brewfile"
-exit "$BUNDLE_STATUS"
-BREW
+test "$PWD" = /
+test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/config/mise/config.toml"
+test "$MISE_CEILING_PATHS" = /
+printf '%s\n' "$*" >> "$TEST_MISE_CALLS"
+case "$1" in
+    install) test "$#" -eq 1; exit "$TEST_MISE_INSTALL_STATUS" ;;
+    bin-paths) printf '%s\n' "$MANAGED_BIN" ;;
+    which)
+        if [ "$2" = "$TEST_MISMATCH_TOOL" ]; then
+            printf '%s/different-tool\n' "$MANAGED_BIN"
+        else
+            printf '%s/%s\n' "$MANAGED_BIN" "$2"
+        fi ;;
+    *) exit 99 ;;
+esac
+MISE
+cat > "$tmp/bin/dpkg-query" <<'DPKG'
+#!/bin/bash
+set -eu
+if [ "${!#}" = "$TEST_MISSING_APT_PACKAGE" ]; then
+    exit 1
+fi
+printf 'install ok installed'
+DPKG
 cat > "$tmp/bin/sudo" <<'SUDO'
 #!/bin/bash
 set -eu
@@ -31,37 +53,121 @@ cat > "$tmp/bin/apt-get" <<'APT'
 #!/bin/bash
 set -eu
 printf '%s\n' "$*" >> "$APT_CALLS"
+exit "$APT_STATUS"
 APT
-cat > "$tmp/bin/bun" <<'BUN'
+cat > "$tmp/managed-bin/bun" <<'BUN'
 #!/bin/bash
 set -eu
+if [ "$*" = --version ]; then exit 0; fi
 test "$PWD" = "$XDG_DATA_HOME/dotfiles-lsp"
 test "$*" = 'install --frozen-lockfile --ignore-scripts'
 exit 41
 BUN
-printf '#!/bin/sh\nprintf "Linux\\n"\n' > "$tmp/bin/uname"
-chmod +x "$tmp/bin/"*
+cat > "$tmp/bin/uname" <<'UNAME'
+#!/bin/sh
+case "$*" in
+    -s) echo Linux ;;
+    -m) echo x86_64 ;;
+    -sm) echo 'Linux x86_64' ;;
+    *) exit 99 ;;
+esac
+UNAME
+printf '#!/bin/sh\necho 1000\n' > "$tmp/bin/id"
+for executable in lazygit rg gh herdr zoxide fzf nvim uv; do
+    printf '#!/bin/sh\n[ "$*" = --version ]\n' > "$tmp/managed-bin/$executable"
+done
+printf '#!/bin/sh\n[ "$*" = version ]\n' > "$tmp/managed-bin/go"
+chmod +x "$tmp/bin/"* "$tmp/managed-bin/"*
+cp "$tmp/managed-bin/bun" "$tmp/managed-bin/different-tool"
 
-run_setup() {
+run_setup() (
+    cd "$tmp/project"
     env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" FIXTURE_ROOT="$root" \
         XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/unmanaged" WSL_CONFIG_DEST="$tmp/.wslconfig" DOTFILES_TEST_WSL=1 \
         XDG_STATE_HOME="$tmp/state" CODEX_HOME="${SETUP_TEST_CODEX_HOME:-}" \
-        GITHUB_TOKEN=test GH_TOKEN=test APT_CALLS="$tmp/apt-calls" BUNDLE_STATUS="$BUNDLE_STATUS" \
+        GITHUB_TOKEN=test GH_TOKEN=test APT_CALLS="$tmp/apt-calls" APT_STATUS="${APT_STATUS:-0}" \
+        TEST_MISSING_APT_PACKAGE="${TEST_MISSING_APT_PACKAGE:-}" \
+        MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" TEST_MISE_INSTALL_STATUS="${MISE_INSTALL_STATUS:-0}" \
+        MANAGED_BIN="$tmp/managed-bin" TEST_MISE_CALLS="$tmp/mise-calls" \
+        TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         UV_INSTALL_CALLS="$tmp/uv-install-calls" PRE_COMMIT_FIXTURE="$tmp/pre-commit" \
         PYTHON_INSTALL_STATUS="${PYTHON_INSTALL_STATUS:-0}" TOOL_INSTALL_STATUS="${TOOL_INSTALL_STATUS:-0}" \
-        HOMEBREW_BUNDLE_INSTALL_CLEANUP=1 HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP=1 \
         "$root/setup.sh" "$@" > "$tmp/setup.log" 2>&1
-}
+)
 
-# A failed package step must abort before deploying configuration or running installers.
+# A tampered initial download must never be published or executed.
+mv "$tmp/bin/mise" "$tmp/mise-fixture"
+cat > "$tmp/bin/curl" <<'CURL'
+#!/bin/bash
+set -eu
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --output) destination=$2; shift ;;
+        https://github.com/jdx/mise/releases/download/*-linux-x64) official=1 ;;
+    esac
+    shift
+done
+test "${official:-0}" -eq 1
+cat > "$destination" <<'PAYLOAD'
+#!/bin/sh
+touch "$HOME/unverified-mise-executed"
+PAYLOAD
+CURL
+chmod +x "$tmp/bin/curl"
 status=0
-BUNDLE_STATUS=35 run_setup --force || status=$?
+run_setup || status=$?
+test "$status" -ne 0
+grep -Fq 'mise download SHA-256 mismatch' "$tmp/setup.log"
+test ! -e "$tmp/home/.local/bin/mise"
+test ! -e "$tmp/home/unverified-mise-executed"
+test -z "$(find "$tmp/home/.local/bin" -mindepth 1 -print)"
+test ! -L "$tmp/home/.zshrc"
+mv "$tmp/mise-fixture" "$tmp/bin/mise"
+unlink "$tmp/bin/curl"
+
+# A failed APT step aborts before mise or unrelated configuration links.
+status=0
+TEST_MISSING_APT_PACKAGE=git APT_STATUS=34 run_setup --force || status=$?
+test "$status" -eq 34
+grep -Fxq update "$tmp/apt-calls"
+test ! -e "$tmp/mise-calls"
+test ! -L "$tmp/home/.zshrc"
+: > "$tmp/apt-calls"
+
+# A missing APT package is installed without general upgrades or removals.
+status=0
+TEST_MISSING_APT_PACKAGE=git MISE_INSTALL_STATUS=35 run_setup --force || status=$?
 test "$status" -eq 35
-apt_packages=$(awk 'NF && $1 !~ /^#/ {printf "%s%s", sep, $0; sep=" "}' "$root/packages/apt.txt")
-printf 'update\ninstall -y --no-upgrade --no-remove -- %s\n' "$apt_packages" > "$tmp/wanted-apt"
+printf 'update\ninstall -y --no-upgrade --no-remove -- git\n' > "$tmp/wanted-apt"
 cmp "$tmp/wanted-apt" "$tmp/apt-calls"
-grep -Fq 'Installing Homebrew packages failed.' "$tmp/setup.log"
-test -z "$(find "$tmp/home" -mindepth 1 -print -quit)"
+grep -Fq 'Installing mise tools failed.' "$tmp/setup.log"
+test ! -L "$tmp/home/.zshrc"
+test ! -e "$tmp/data/dotfiles-lsp"
+: > "$tmp/apt-calls"
+
+# PATH fallbacks must never run when mise specifies a different executable.
+status=0
+TEST_MISMATCH_TOOL=bun run_setup || status=$?
+test "$status" -eq 1
+grep -Fq 'bun did not resolve to the checkout-managed mise tool' "$tmp/setup.log"
+test ! -e "$tmp/data/dotfiles-lsp"
+test ! -L "$tmp/home/.zshrc"
+
+# An existing brew on PATH never gets invoked.
+cat > "$tmp/bin/brew" <<'BREW'
+#!/bin/sh
+echo called >> "$HOME/brew-calls"
+exit 97
+BREW
+chmod +x "$tmp/bin/brew"
+
+# Personal mise configuration survives setup without --force.
+mkdir -p "$tmp/unmanaged/mise"
+if [ -L "$tmp/unmanaged/mise/config.toml" ]; then
+    unlink "$tmp/unmanaged/mise/config.toml"
+fi
+printf '[tools]\nnode = "22"\n' > "$tmp/unmanaged/mise/config.toml"
+cp "$tmp/unmanaged/mise/config.toml" "$tmp/personal-mise.toml"
 
 # Preserve custom Bun settings and the old manifest until the user requests a backup.
 lsp="$tmp/data/dotfiles-lsp"
@@ -71,18 +177,25 @@ cp "$tmp/custom-bunfig" "$lsp/bunfig.toml"
 printf 'old manifest\n' > "$lsp/package.json"
 printf 'old lock\n' > "$lsp/bun.lock"
 status=0
-BUNDLE_STATUS=0 run_setup || status=$?
+run_setup || status=$?
 test "$status" -eq 1
 grep -Fq 'bunfig.toml' "$tmp/setup.log"
+grep -Fq 'mise configuration not linked' "$tmp/setup.log"
 cmp "$tmp/custom-bunfig" "$lsp/bunfig.toml"
 grep -qx 'old manifest' "$lsp/package.json"
 grep -qx 'old lock' "$lsp/bun.lock"
 test ! -e "$tmp/home/.codex"
 test ! -L "$tmp/home/.codex"
+test ! -L "$tmp/unmanaged/mise/config.toml"
+cmp "$tmp/personal-mise.toml" "$tmp/unmanaged/mise/config.toml"
+test ! -s "$tmp/apt-calls"
+test ! -e "$tmp/home/brew-calls"
 
 status=0
-BUNDLE_STATUS=0 run_setup --force || status=$?
+run_setup --force || status=$?
 test "$status" -eq 41
+test "$tmp/unmanaged/mise/config.toml" -ef "$root/config/mise/config.toml"
+cmp "$tmp/personal-mise.toml" "$tmp/unmanaged/mise"/config.toml.backup-*/original
 cmp "$tmp/custom-bunfig" "$lsp"/bunfig.toml.backup-*/original
 for file in bunfig.toml package.json bun.lock; do
     cmp "$root/packages/bun-lsp/$file" "$lsp/$file"
@@ -93,10 +206,11 @@ echo 'Package setup limits updates, scopes credentials, and stops before deploym
 
 # A temporary PATH entry must never become the interpreter for permanent hooks.
 mkdir -p "$tmp/home/bin"
-cat > "$tmp/bin/uv" <<'UV'
+cat > "$tmp/managed-bin/uv" <<'UV'
 #!/bin/bash
 set -eu
 case "$*" in
+    --version) exit 0 ;;
     'tool dir --bin') echo "$HOME/bin" ;;
     'tool dir') echo "$HOME/tools" ;;
     'generate-shell-completion zsh') exit 0 ;;
@@ -117,18 +231,19 @@ case "$*" in
     *) exit 42 ;;
 esac
 UV
-for executable in bun zsh herdr; do
-    printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/$executable"
+for executable in bun herdr; do
+    printf '#!/bin/sh\nexit 0\n' > "$tmp/managed-bin/$executable"
 done
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/zsh"
 printf '#!/bin/sh\nexit 43\n' > "$tmp/bin/pre-commit"
 cat > "$tmp/pre-commit" <<'HOOK'
 #!/bin/sh
 echo "$*" > "$HOME/installed-hooks"
 HOOK
-chmod +x "$tmp/bin/"* "$tmp/pre-commit"
+chmod +x "$tmp/bin/"* "$tmp/managed-bin/"* "$tmp/pre-commit"
 ln -s "$tmp/bin/pre-commit" "$tmp/home/bin/pre-commit"
 status=0
-BUNDLE_STATUS=0 run_setup || status=$?
+run_setup || status=$?
 test "$status" -eq 1
 grep -Fq 'Expected uv-managed pre-commit' "$tmp/setup.log"
 test "$tmp/home/bin/pre-commit" -ef "$tmp/bin/pre-commit"
@@ -138,7 +253,7 @@ unlink "$tmp/home/bin/pre-commit"
 
 # Failed Python or tool installation stops before creating hooks.
 status=0
-BUNDLE_STATUS=0 PYTHON_INSTALL_STATUS=44 run_setup || status=$?
+PYTHON_INSTALL_STATUS=44 run_setup || status=$?
 test "$status" -eq 44
 grep -Fq 'Installing pre-commit hooks failed.' "$tmp/setup.log"
 printf 'python install\n' > "$tmp/wanted-uv-calls"
@@ -147,7 +262,7 @@ test ! -e "$tmp/home/installed-hooks"
 
 : > "$tmp/uv-install-calls"
 status=0
-BUNDLE_STATUS=0 TOOL_INSTALL_STATUS=45 run_setup || status=$?
+TOOL_INSTALL_STATUS=45 run_setup || status=$?
 test "$status" -eq 45
 grep -Fq 'Installing pre-commit hooks failed.' "$tmp/setup.log"
 printf 'tool install\n' >> "$tmp/wanted-uv-calls"
@@ -162,7 +277,7 @@ printf 'personal config\n' > "$codex_home/config.toml"
 legacy_codex_link="$root/codex/AGENTS.md"
 ln -s "$legacy_codex_link" "$codex_home/AGENTS.md"
 for option in '' --force; do
-    BUNDLE_STATUS=0 SETUP_TEST_CODEX_HOME="$codex_home" run_setup ${option:+"$option"}
+    SETUP_TEST_CODEX_HOME="$codex_home" run_setup ${option:+"$option"}
     test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
     test ! -L "$codex_home/config.toml"
     grep -qx 'personal config' "$codex_home/config.toml"
@@ -176,8 +291,11 @@ done
 # A missing launcher must not trigger a reinstall over an existing tool.
 unlink "$tmp/home/bin/pre-commit"
 status=0
-BUNDLE_STATUS=0 run_setup || status=$?
+run_setup || status=$?
 test "$status" -eq 1
 grep -Fq 'Expected uv-managed pre-commit' "$tmp/setup.log"
 cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
 test ! -e "$tmp/home/installed-hooks"
+test "$(find "$tmp/unmanaged/mise" -name 'config.toml.backup-*' | wc -l | tr -d ' ')" -eq 1
+test ! -s "$tmp/apt-calls"
+test ! -e "$tmp/home/brew-calls"

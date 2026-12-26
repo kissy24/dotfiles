@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - Brewfile
+      - config/mise/**
       - config/nvim/**
       - .github/workflows/**
       - .pre-commit-config.yaml
@@ -17,10 +17,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   dependency-eol:
     name: Check dependency lifecycle
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

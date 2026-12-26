@@ -3,18 +3,36 @@ set -Eeuo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 trap 'cat "$tmp/output" >&2' ERR
 
 checkout="$tmp/dotfiles"
 bun_project="$checkout/packages/bun-lsp"
 live_lsp="$tmp/data/dotfiles-lsp"
-mkdir -p "$checkout/bin" "$checkout/scripts/lib" "$bun_project" "$live_lsp" "$tmp/home/.local/bin" "$tmp/bin"
+mkdir -p "$checkout/bin" "$checkout/scripts/lib" "$checkout/config/mise" "$tmp/project" "$bun_project" "$live_lsp" "$tmp/home/.local/bin" "$tmp/bin"
+mkdir -p "$checkout/config/nvim" "$tmp/home/.config" "$tmp/personal-config/nvim"
+ln -s "$checkout/config/nvim" "$tmp/home/.config/nvim"
 cp "$root/bin/pkgupd" "$checkout/bin/pkgupd"
-cp "$root/scripts/lib/dotfiles.sh" "$checkout/scripts/lib/dotfiles.sh"
+cp "$root/scripts/lib/"*.sh "$checkout/scripts/lib/"
+cp "$root/config/mise/config.toml" "$checkout/config/mise/config.toml"
+cp "$root/packages/apt.txt" "$checkout/packages/apt.txt"
+printf '[tools]\nnode = "latest"\n[env]\nUNTRUSTED_PROJECT = "yes"\n' > "$tmp/project/mise.toml"
 ln -s "$checkout/bin/pkgupd" "$tmp/home/.local/bin/pkgupd"
 cp "$root/packages/bun-lsp/"{package.json,bun.lock,bunfig.toml} "$bun_project/"
 cp "$bun_project/"{package.json,bun.lock,bunfig.toml} "$live_lsp/"
+
+# Hide only the host's standard Homebrew executable paths in the test shells.
+cat > "$tmp/isolated-bash" <<'BASH_ENV'
+function [ {
+    case "$*" in
+        '-x /opt/homebrew/bin/brew ]'|'-x /usr/local/bin/brew ]'|\
+        '-e /Applications/rio.app ]'|'-L /Applications/rio.app ]'|\
+        '-e /opt/homebrew/bin/rio ]'|'-L /opt/homebrew/bin/rio ]') return 1 ;;
+    esac
+    builtin '[' "$@"
+}
+BASH_ENV
 
 cat > "$tmp/bin/manager" <<'MOCK'
 #!/bin/bash
@@ -25,28 +43,58 @@ if [ "$tool" = uname ]; then
     exit 0
 fi
 call="$tool $*"
+if [ "$tool" = mise ] && [ "$*" != --version ]; then
+    test "$PWD" = /
+    test "$MISE_GLOBAL_CONFIG_FILE" -ef "$CHECKOUT/config/mise/config.toml"
+    test "$MISE_CEILING_PATHS" = /
+fi
 printf '%s\n' "$call" >> "$LOG"
 if [ "$call" = "$FAIL_AT" ]; then
     exit 35
 fi
 case "$call" in
-    'brew update') ;;
-    'brew cleanup') test "$HOMEBREW_NO_AUTOREMOVE" = 1 ;;
-    'brew outdated --verbose') printf '%s' "$BREW_OUTDATED" ;;
-    'brew upgrade')
-        test "$HOMEBREW_NO_INSTALL_CLEANUP" = 1
-        test "$HOMEBREW_NO_AUTOREMOVE" = 1
-        test "$HOMEBREW_NO_AUTO_UPDATE" = 1 ;;
-    'brew autoremove --dry-run') printf '%s' "$BREW_UNUSED" ;;
-    'brew autoremove') ;;
-    'sudo apt-get update'|'sudo apt-get upgrade'|'sudo apt-get autoclean'|'sudo apt-get autoremove') ;;
-    'apt list --upgradable') printf 'Listing...\nfixture/jammy 2.0 amd64 [upgradable from: 1.0]\n' ;;
-    'sudo apt-get --simulate autoremove')
-        printf 'Reading package lists...\nRemv unused-apt [1.0]\n' ;;
-    'uv tool list --outdated --exclude-newer 7 days')
-        test "$#" -eq 5
-        printf 'pre-commit v4.7.0 -> v4.8.0\n' ;;
-    'uv tool upgrade --all --no-build --exclude-newer 7 days') test "$#" -eq 6 ;;
+    'mise --version') echo '2026.12.18 linux-x64 (2026-12-25)' ;;
+    'mise version --json')
+        printf '%s\n' '{"version":"2026.12.18 linux-x64 (2026-12-25)","latest":"2026.12.18"}' ;;
+    'mise outdated --json')
+        CANDIDATES="$TEST_MISE_UPDATES" python3 -c '
+import json, os
+outdated = {}
+if os.environ["CANDIDATES"] == "yes":
+    outdated["ripgrep"] = {
+        "name": "ripgrep", "current": "14.0.0", "latest": "15.0.0",
+        "source": {"type": "mise.toml", "path": os.environ["MISE_GLOBAL_CONFIG_FILE"]},
+    }
+    outdated["node"] = {
+        "name": "node", "current": "23.0.0", "latest": "24.0.0",
+        "source": {"type": "mise.toml", "path": os.environ["UNTRUSTED_CONFIG"]},
+    }
+print(json.dumps(outdated))
+' ;;
+    'mise install --yes ripgrep@15.0.0') ;;
+    'mise bin-paths') printf '%s\n' "$MOCK_BIN" ;;
+    'mise which uv'|'mise which bun'|'mise which nvim')
+        if [ "$2" = "$TEST_MISMATCH_TOOL" ]; then
+            printf '%s\n' "$MOCK_BIN/different-tool"
+        else
+            printf '%s/%s\n' "$MOCK_BIN" "$2"
+        fi ;;
+    'mise bootstrap packages status --json') printf '%s\n' "$CASK_STATUS" ;;
+    'mise bootstrap packages upgrade --dry-run brew-cask:rio')
+        if [ "$(grep -Fxc "$call" "$LOG")" -eq 2 ]; then
+            printf '%s' "$CASK_RECHECK"
+        else
+            printf '%s' "$CASK_UPDATE"
+        fi ;;
+    'mise bootstrap packages upgrade --yes brew-cask:rio') ;;
+    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio brew-cask:font-udev-gothic-nf'|\
+    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf') ;;
+    'sudo apt-get update'|'sudo apt-get install --only-upgrade --no-remove -- git=2.0') ;;
+    'apt list --upgradable') printf '%s\n' "$APT_UPGRADES" ;;
+    'uv tool list --outdated --exclude-newer 7 days --color never')
+        test "$#" -eq 7
+        printf '%s\n' "$UV_UPGRADES" ;;
+    'uv tool upgrade --no-build --exclude-newer 7 days pre-commit') test "$#" -eq 6 ;;
     'bun update --lockfile-only --ignore-scripts --minimum-release-age 604800')
         test ! . -ef "$BUN_PROJECT"
         test ! . -ef "$XDG_DATA_HOME/dotfiles-lsp"
@@ -69,17 +117,32 @@ case "$call" in
 esac
 MOCK
 chmod +x "$tmp/bin/manager"
-for tool in uname brew apt apt-get sudo uv bun nvim; do
+printf '#!/bin/sh\necho 1000\n' > "$tmp/bin/id"
+chmod +x "$tmp/bin/id"
+for tool in uname apt apt-get sudo uv bun nvim; do
     ln -s manager "$tmp/bin/$tool"
 done
+cp "$tmp/bin/manager" "$tmp/home/.local/bin/mise"
+cp "$tmp/bin/manager" "$tmp/bin/different-tool"
+
+run_fixture() {
+    : > "$tmp/calls"
+    local cask_status='{"brew-cask":{"available":true,"packages":[]}}'
+    env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" XDG_DATA_HOME="$tmp/data" BASH_ENV="$tmp/isolated-bash" \
+        TEST_OS="${TEST_OS:-Linux}" FAIL_AT="${FAIL_AT:-}" LOG="$tmp/calls" BUN_PROJECT="$bun_project" \
+        XDG_CONFIG_HOME="${TEST_CONFIG_HOME:-$tmp/home/.config}" TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
+        BUN_UPDATE_CHANGES="${BUN_UPDATE_CHANGES:-1}" \
+        MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" CHECKOUT="$checkout" MOCK_BIN="$tmp/bin" \
+        UNTRUSTED_CONFIG="$tmp/project/mise.toml" \
+        TEST_MISE_UPDATES="${MISE_UPDATES-yes}" APT_UPGRADES="${APT_UPGRADES-$'Listing...\ngit/jammy 2.0 amd64 [upgradable from: 1.0]\nunmanaged-apt/jammy 2.0 amd64 [upgradable from: 1.0]'}" \
+        UV_UPGRADES="${UV_UPGRADES-$'pre-commit v4.7.0 [latest: 4.8.0]\nunmanaged-uv v1.0 [latest: 2.0]'}" \
+        CASK_STATUS="${CASK_STATUS-$cask_status}" \
+        CASK_UPDATE="${CASK_UPDATE:-}" CASK_RECHECK="${CASK_RECHECK-${CASK_UPDATE:-}}" \
+        "$@" > "$tmp/output" 2>&1
+}
 
 run_pkgupd() {
-    : > "$tmp/calls"
-    env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" XDG_DATA_HOME="$tmp/data" \
-        TEST_OS="${TEST_OS:-Linux}" FAIL_AT="${FAIL_AT:-}" LOG="$tmp/calls" BUN_PROJECT="$bun_project" \
-        BUN_UPDATE_CHANGES="${BUN_UPDATE_CHANGES:-1}" \
-        BREW_OUTDATED="${BREW_OUTDATED-neovim (1.0) < 2.0}" BREW_UNUSED="${BREW_UNUSED-unused-brew}" \
-        "$tmp/home/.local/bin/pkgupd" "$@" > "$tmp/output" 2>&1
+    run_fixture "$tmp/home/.local/bin/pkgupd" "$@"
 }
 
 expect_calls() {
@@ -98,41 +161,62 @@ expect_no_bun_apply_prompt() {
     ! grep -Fq '監査済みの変更を保存してLSPに適用しますか？' "$tmp/output"
 }
 
-brew_preview=('brew update' 'brew outdated --verbose')
-brew_cleanup=('brew cleanup' 'brew autoremove --dry-run')
+mise_preview=('mise --version' 'mise version --json' 'mise outdated --json')
+mise_apply='mise install --yes ripgrep@15.0.0'
+mise_env=('mise bin-paths' 'mise which uv' 'mise which bun')
 apt_preview=('sudo apt-get update' 'apt list --upgradable')
-apt_cleanup=('sudo apt-get autoclean' 'sudo apt-get --simulate autoremove')
-uv_preview='uv tool list --outdated --exclude-newer 7 days'
-decline_other_upgrades=("${brew_preview[@]}" "${brew_cleanup[@]}" "${apt_preview[@]}" "${apt_cleanup[@]}" "$uv_preview")
-generate_bun_candidate=$'n\nn\nn\nn\nn\ny'
+uv_preview='uv tool list --outdated --exclude-newer 7 days --color never'
+decline_other_upgrades=("${mise_preview[@]}" "${apt_preview[@]}" "${mise_env[@]}" "$uv_preview")
+decline_before_bun=$'n\nn\nn'
 bun_update='bun update --lockfile-only --ignore-scripts --minimum-release-age 604800'
 
-cd "$tmp"
+cd "$tmp/project"
 
-# In Homebrew-only mode, Linux must skip APT and all optional managers.
-run_pkgupd --homebrew-only <<< $'y\ny'
-expect_calls "${brew_preview[@]}" 'brew upgrade' "${brew_cleanup[@]}" 'brew autoremove'
-grep -Fq 'neovim (1.0) < 2.0' "$tmp/output"
-grep -Fq 'unused-brew' "$tmp/output"
-grep -Fq 'brew upgrade で実行時点の更新対象をすべて' "$tmp/output"
-grep -Fq 'brew autoremove で実行時点の不要な依存をすべて' "$tmp/output"
+# The global update scope is independent of the project and --mise-only stops
+# before optional managers. Only the version the user saw may be applied.
+run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}" "$mise_apply"
+grep -Fq 'ripgrep' "$tmp/output"
+grep -Fq '14.0.0' "$tmp/output"
+grep -Fq '15.0.0' "$tmp/output"
+grep -Fxq 'node = "latest"' "$tmp/project/mise.toml"
 
-# The default response and EOF both decline upgrades and removals.
-run_pkgupd <<< $'\n\n\n\n\n\n\n\n'
-expect_calls "${decline_other_upgrades[@]}"
+status=0
+run_pkgupd --homebrew-only < /dev/null || status=$?
+test "$status" -eq 2
+test ! -s "$tmp/calls"
+
+# The default response and EOF both decline upgrades.
+run_pkgupd <<< $'\n\n\n\n\n\n'
+expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'mise which nvim'
 run_pkgupd < /dev/null
-expect_calls "${decline_other_upgrades[@]}"
+expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'mise which nvim'
+expect_no_bun_apply_prompt
 expect_original_bun_files
 
+# A tool on PATH must match the path selected by mise.
+status=0
+TEST_MISMATCH_TOOL=uv run_pkgupd < /dev/null || status=$?
+test "$status" -eq 1
+expect_calls "${mise_preview[@]}" "${apt_preview[@]}" 'mise bin-paths' 'mise which uv'
+grep -Fq 'uv did not resolve to the checkout-managed mise tool' "$tmp/output"
+
+# A personal Neovim configuration is kept and no editor command is offered.
+printf 'personal Neovim settings\n' > "$tmp/personal-config/nvim/init.lua"
+BUN_UPDATE_CHANGES=0 TEST_CONFIG_HOME="$tmp/personal-config" run_pkgupd <<< "$decline_before_bun"$'\ny\ny'
+expect_calls "${decline_other_upgrades[@]}" "$bun_update"
+grep -Fq 'Lazy と Mason の更新を保留します' "$tmp/output"
+grep -Fxq 'personal Neovim settings' "$tmp/personal-config/nvim/init.lua"
+
 # A candidate with no changes skips audit and the apply prompt.
-BUN_UPDATE_CHANGES=0 run_pkgupd <<< "$generate_bun_candidate"$'\ny'
-expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'nvim -c Lazy check'
+BUN_UPDATE_CHANGES=0 run_pkgupd <<< "$decline_before_bun"$'\ny'
+expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'mise which nvim' 'nvim -c Lazy check'
 expect_no_bun_apply_prompt
 expect_original_bun_files
 
 # Declining the audited candidate leaves both managed projects untouched.
-run_pkgupd <<< "$generate_bun_candidate"$'\nn\ny'
-expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'bun audit' 'nvim -c Lazy check'
+run_pkgupd <<< "$decline_before_bun"$'\ny\nn\ny'
+expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'bun audit' 'mise which nvim' 'nvim -c Lazy check'
 grep -Fq '+{"name":"mocked-manifest-change"}' "$tmp/output"
 grep -Fq '+mocked-lock-change' "$tmp/output"
 grep -Fq '監査済みの変更を保存してLSPに適用しますか？' "$tmp/output"
@@ -142,7 +226,7 @@ expect_original_bun_files
 printf '[install]\nminimumReleaseAge = 86400\n' > "$tmp/custom-bunfig"
 cp "$tmp/custom-bunfig" "$live_lsp/bunfig.toml"
 status=0
-run_pkgupd <<< "$generate_bun_candidate"$'\ny\ny' || status=$?
+run_pkgupd <<< "$decline_before_bun"$'\ny\ny' || status=$?
 test "$status" -ne 0
 expect_calls "${decline_other_upgrades[@]}"
 grep -Fq 'bunfig.toml' "$tmp/output"
@@ -162,7 +246,7 @@ expect_original_bun_files
 
 printf 'not a directory\n' > "$live_lsp/node_modules"
 status=0
-run_pkgupd <<< "$generate_bun_candidate"$'\ny' || status=$?
+run_pkgupd <<< "$decline_before_bun"$'\ny' || status=$?
 test "$status" -ne 0
 expect_calls "${decline_other_upgrades[@]}"
 grep -Fq 'node_modules' "$tmp/output"
@@ -171,44 +255,93 @@ expect_original_bun_files
 
 # Audit failures stop before the apply prompt even when more input is available.
 status=0
-FAIL_AT='bun audit' run_pkgupd <<< "$generate_bun_candidate"$'\ny\ny' || status=$?
+FAIL_AT='bun audit' run_pkgupd <<< "$decline_before_bun"$'\ny\ny' || status=$?
 test "$status" -eq 35
 expect_calls "${decline_other_upgrades[@]}" "$bun_update" 'bun audit'
 expect_no_bun_apply_prompt
 expect_original_bun_files
 
-# Approve upgrades while declining orphan removal, then opt into the other managers.
-run_pkgupd <<< $'Y\nn\ny\nn\ny\ny\ny\ny\ny'
-expect_calls "${brew_preview[@]}" 'brew upgrade' "${brew_cleanup[@]}" \
-    "${apt_preview[@]}" 'sudo apt-get upgrade' "${apt_cleanup[@]}" \
-    "$uv_preview" 'uv tool upgrade --all --no-build --exclude-newer 7 days' \
+# Approve the displayed upgrades and audited Bun candidate.
+run_pkgupd <<< $'Y\ny\ny\ny\ny\ny\ny'
+expect_calls "${mise_preview[@]}" "$mise_apply" \
+    "${apt_preview[@]}" 'sudo apt-get install --only-upgrade --no-remove -- git=2.0' \
+    "${mise_env[@]}" "$uv_preview" 'uv tool upgrade --no-build --exclude-newer 7 days pre-commit' \
     "$bun_update" 'bun audit' 'bun install --frozen-lockfile --ignore-scripts' \
-    'nvim -c Lazy check' 'nvim -c MasonUpdate -c Mason'
-grep -Fq 'fixture/jammy 2.0' "$tmp/output"
-grep -Fq 'unused-apt' "$tmp/output"
+    'mise which nvim' 'nvim -c Lazy check' 'nvim -c MasonUpdate -c Mason'
+grep -Fq '2.0' "$tmp/output"
 grep -Fxq '{"name":"mocked-manifest-change"}' "$bun_project/package.json"
 grep -Fxq 'mocked-lock-change' "$bun_project/bun.lock"
 cmp "$root/packages/bun-lsp/bunfig.toml" "$bun_project/bunfig.toml"
 
-# Declining each upgrade must not count as consent for the next prompt.
-run_pkgupd <<< $'n\ny\nn\nY'
-expect_calls "${brew_preview[@]}" "${brew_cleanup[@]}" 'brew autoremove' \
-    "${apt_preview[@]}" "${apt_cleanup[@]}" 'sudo apt-get autoremove' "$uv_preview"
+# Setup and updates defer Casks while any standard Homebrew install exists.
+ln -s manager "$tmp/bin/brew"
+TEST_OS=Darwin MISE_UPDATES=no run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}"
+test "$(grep -Fc '[y/N]' "$tmp/output" || true)" -eq 0
+unlink "$tmp/bin/brew"
 
-TEST_OS=Darwin run_pkgupd < /dev/null
-expect_calls "${brew_preview[@]}" "${brew_cleanup[@]}" "$uv_preview"
+# On a brew-free host, mock Darwin and exercise both Cask ownership cases.
+TEST_OS=Darwin MISE_UPDATES=no \
+    CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"homebrew","installed_version":"0.1"}]}}' \
+    run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json'
+test "$(grep -Fc '[y/N]' "$tmp/output" || true)" -eq 0
 
-BREW_OUTDATED='' BREW_UNUSED='' run_pkgupd --homebrew-only <<< y
-expect_calls "${brew_preview[@]}" "${brew_cleanup[@]}"
+TEST_OS=Darwin MISE_UPDATES=no \
+    CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"mise","installed_version":"0.1"}]}}' \
+    CASK_UPDATE='install cask rio/0.2' run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json' \
+    'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
+    'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
+    'mise bootstrap packages upgrade --yes brew-cask:rio'
+grep -Fq '0.1' "$tmp/output"
+grep -Fq '0.2' "$tmp/output"
+
+# A Cask candidate changed while confirmation was open. Do not apply it.
+status=0
+TEST_OS=Darwin MISE_UPDATES=no \
+    CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"mise","installed_version":"0.1"}]}}' \
+    CASK_UPDATE='install cask rio/0.2' CASK_RECHECK='install cask rio/0.3' run_pkgupd --mise-only <<< y || status=$?
+test "$status" -eq 1
+expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json' \
+    'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
+    'mise bootstrap packages upgrade --dry-run brew-cask:rio'
+grep -Fq '更新計画が変わった' "$tmp/output"
+
+# Exercise the setup Cask stage with the same fake command runner. Installed
+# files in the user's test home remain intact on Darwin and on failed status.
+mkdir -p "$tmp/home/Applications/rio.app"
+printf 'personal app\n' > "$tmp/home/Applications/rio.app/sentinel"
+setup_casks() {
+    # The child Bash expands its own positional argument.
+    # shellcheck disable=SC2016
+    TEST_OS=Darwin run_fixture bash -euc 'source "$1/scripts/lib/dotfiles.sh"; install_dotfiles_casks "$1"' _ "$checkout"
+}
+CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"missing"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
+    setup_casks
+expect_calls 'mise bootstrap packages status --json' \
+    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf'
+grep -Fxq 'personal app' "$tmp/home/Applications/rio.app/sentinel"
+
+status=0
+CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"error","reason":"mocked API failure"}]}}' \
+    setup_casks || status=$?
+test "$status" -ne 0
+expect_calls 'mise bootstrap packages status --json'
+grep -Fq 'mocked API failure' "$tmp/output"
+
+MISE_UPDATES=no run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}"
+test "$(grep -Fc '[y/N]' "$tmp/output" || true)" -eq 0
 
 # Failures propagate and prevent later operations.
 status=0
-FAIL_AT='brew outdated --verbose' run_pkgupd <<< y || status=$?
+FAIL_AT='mise outdated --json' run_pkgupd <<< y || status=$?
 test "$status" -eq 35
-expect_calls "${brew_preview[@]}"
+expect_calls "${mise_preview[@]}"
 status=0
-FAIL_AT='sudo apt-get --simulate autoremove' run_pkgupd < /dev/null || status=$?
+FAIL_AT='sudo apt-get update' run_pkgupd < /dev/null || status=$?
 test "$status" -eq 35
-expect_calls "${brew_preview[@]}" "${brew_cleanup[@]}" "${apt_preview[@]}" "${apt_cleanup[@]}"
+expect_calls "${mise_preview[@]}" 'sudo apt-get update'
 
-echo 'pkgupd confirms upgrades and orphan removal separately, uses manager-native commands, and propagates failures.'
+echo 'pkgupd scopes updates, confirms the displayed candidates, and propagates failures.'

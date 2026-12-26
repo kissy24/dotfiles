@@ -35,32 +35,6 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-load_brew_environment() {
-    local brew_bin
-    local shellenv
-    local -a prefixes
-    if ! brew_bin=$(command -v brew); then
-        case "$(uname -sm)" in
-            "Darwin arm64") prefixes=(/opt/homebrew /usr/local) ;;
-            Darwin*) prefixes=(/usr/local /opt/homebrew) ;;
-            Linux*) prefixes=(/home/linuxbrew/.linuxbrew) ;;
-        esac
-        local prefix
-        for prefix in "${prefixes[@]}"; do
-            if [ -x "$prefix/bin/brew" ]; then
-                brew_bin="$prefix/bin/brew"
-                break
-            fi
-        done
-    fi
-    if [ -z "$brew_bin" ]; then
-        echo "Error: Homebrew is required. Install it from https://brew.sh/ and run brew shellenv as directed, then rerun ./setup.sh." >&2
-        exit 1
-    fi
-    shellenv=$("$brew_bin" shellenv bash)
-    eval "$shellenv"
-}
-
 install_apt_prerequisites() {
     if ! command -v apt-get >/dev/null 2>&1; then
         echo "Error: Linux support requires an Ubuntu/Debian environment with apt-get." >&2
@@ -70,10 +44,18 @@ install_apt_prerequisites() {
     local -a apt_packages=()
     while IFS= read -r package || [ -n "$package" ]; do
         [[ $package =~ ^[[:space:]]*$ || $package =~ ^[[:space:]]*'#' ]] && continue
-        apt_packages+=("$package")
+        if [ "$(dpkg-query -W -f='${Status}' -- "$package" 2>/dev/null)" != 'install ok installed' ]; then
+            apt_packages+=("$package")
+        fi
     done < "$REPO_ROOT/packages/apt.txt"
-    sudo apt-get update
-    sudo apt-get install -y --no-upgrade --no-remove -- "${apt_packages[@]}"
+    [ "${#apt_packages[@]}" -gt 0 ] || return 0
+    if [ "$EUID" -eq 0 ]; then
+        apt-get update
+        apt-get install -y --no-upgrade --no-remove -- "${apt_packages[@]}"
+    else
+        sudo apt-get update
+        sudo apt-get install -y --no-upgrade --no-remove -- "${apt_packages[@]}"
+    fi
 }
 
 generate_zsh_caches() {
@@ -118,32 +100,61 @@ install_pre_commit() (
     "$pre_commit" install --hook-type pre-commit --hook-type commit-msg --install-hooks
 )
 
-case "$(uname -s)" in
-    Darwin|Linux) ;;
-    *) echo "Error: Unsupported OS." >&2; exit 1 ;;
+case "$(uname -s):$(uname -m)" in
+    Darwin:arm64|Darwin:x86_64|Linux:aarch64|Linux:arm64|Linux:x86_64) ;;
+    *) echo "Error: Unsupported OS or architecture ($(uname -sm))." >&2; exit 1 ;;
 esac
 
 # Setup does not need GitHub API credentials. Keep them out of package and hook installs.
 unset GITHUB_TOKEN GH_TOKEN
+# Neither mise nor the other installers should start in the caller's project.
+cd /
 
-step="Loading Homebrew"
+step="Checking system prerequisites"
 trap 'printf "Error: %s failed. Resolve the error above and rerun ./setup.sh.\n" "$step" >&2' ERR
-load_brew_environment
 if [ "$(uname -s)" = Linux ]; then
     step="Installing Ubuntu prerequisites"
     echo "$step..."
     install_apt_prerequisites
+elif ! xcode-select -p >/dev/null 2>&1; then
+    echo "Error: Install Apple's Command Line Tools with xcode-select --install, then rerun ./setup.sh." >&2
+    exit 1
+fi
+git_version=$(/usr/bin/git --version)
+/usr/bin/python3 -I -c '
+import re, sys
+version = re.search(r"\bgit version (\d+)\.(\d+)", sys.argv[1])
+if version is None or tuple(map(int, version.groups())) < (2, 19):
+    sys.exit("Error: System Git 2.19 or later is required for Neovim plugin cloning.")
+' "$git_version"
+
+step="Installing mise"
+echo "$step..."
+install_mise
+
+step="Deploying mise configuration"
+deploy_dotfiles "$REPO_ROOT" "$HOME" "$FORCE" mise
+mise_config="$(mise_config_home "$HOME")/mise/config.toml"
+mise_config_linked=0
+if [ -L "$mise_config" ] && [ "$(readlink "$mise_config")" = "$REPO_ROOT/config/mise/config.toml" ]; then
+    mise_config_linked=1
+else
+    echo "Warning: mise configuration not linked at $mise_config. Setup will use the checkout configuration." >&2
 fi
 
-step="Installing Homebrew packages"
+step="Installing mise tools"
 echo "$step..."
-# Keep bundle settings in the user's environment from enabling package removal.
-HOMEBREW_BUNDLE_INSTALL_CLEANUP='' HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP='' \
-    HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTOREMOVE=1 \
-    brew bundle install --no-upgrade --file="$REPO_ROOT/Brewfile"
+dotfiles_mise "$REPO_ROOT" install
+activate_dotfiles_mise_path "$REPO_ROOT"
+for tool in bun uv nvim; do
+    require_dotfiles_tool "$REPO_ROOT" "$tool"
+done
+
+step="Installing macOS apps and fonts"
+install_dotfiles_casks "$REPO_ROOT"
 
 step="Deploying configuration links"
-deploy_dotfiles "$REPO_ROOT" "$HOME" "$FORCE"
+deploy_dotfiles "$REPO_ROOT" "$HOME" "$FORCE" other
 
 step="Configuring WSL startup"
 echo "$step..."
@@ -163,4 +174,16 @@ step="Installing pre-commit hooks"
 echo "$step..."
 install_pre_commit
 
-echo "Setup complete. Restart your terminal."
+step="Checking installed CLI tools"
+for tool in lazygit rg gh herdr zoxide fzf nvim bun uv; do
+    executable=$(dotfiles_mise "$REPO_ROOT" which "$tool")
+    "$executable" --version
+done
+executable=$(dotfiles_mise "$REPO_ROOT" which go)
+"$executable" version
+
+if [ "$mise_config_linked" -eq 1 ]; then
+    echo "Setup complete. Restart your terminal."
+else
+    echo "Setup finished with the existing mise configuration preserved. To complete migration, merge the checkout's mise settings into your global configuration, restart your terminal, and verify the active tools with mise which (for example, mise which nvim)." >&2
+fi

@@ -1,15 +1,29 @@
 # Load the real prompt without personal settings or unrelated CLI initialization.
 HOME=$1
-for tool in brew fzf uv herdr zoxide; do
+for tool in fzf uv herdr zoxide; do
     functions[$tool]='return 0'
 done
 # Command substitution runs in a subshell, so record calls in the fixture.
 sheldon() { touch "$HOME/sheldon-called" }
+brew() { touch "$HOME/brew-called" }
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/mise" <<'MISE'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HOME/mise-calls"
+if [ "$*" = 'activate zsh' ]; then
+    echo 'DOTFILES_TEST_MISE_ACTIVE=1'
+fi
+MISE
+chmod +x "$HOME/.local/bin/mise"
+fzf() {
+    [[ ${DOTFILES_TEST_MISE_ACTIVE:-} = 1 ]] || touch "$HOME/mise-activation-late"
+}
 source "${0:A:h:h}/config/zsh/.zshrc" || exit 1
-if [[ -e "$HOME/sheldon-called" ]]; then
-    print -ru2 -- "Zsh startup invoked Sheldon."
+if [[ -e "$HOME/sheldon-called" || -e "$HOME/brew-called" || -e "$HOME/mise-activation-late" ]]; then
+    print -ru2 -- "Zsh startup invoked Sheldon or Homebrew, or initialized fzf before mise."
     exit 1
 fi
+[[ $(< "$HOME/mise-calls") = 'activate zsh' ]] || exit 1
 setopt ERR_EXIT
 COLUMNS=80
 
