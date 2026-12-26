@@ -11,6 +11,8 @@ target_home="$TMP_ROOT/home"
 codex_home="$TMP_ROOT/codex-home"
 export XDG_DATA_HOME="$TMP_ROOT/data"
 export CODEX_HOME="$codex_home"
+# Snapshot migration fixtures use the default configuration paths.
+unset XDG_CONFIG_HOME
 mkdir -p "$fixture_repo/scripts/lib" "$target_home" "$codex_home"
 cp "$REPO_ROOT/scripts/"{deploy-config.sh,migrate-config.py} "$fixture_repo/scripts/"
 cp "$REPO_ROOT/scripts/lib/dotfiles.sh" "$fixture_repo/scripts/lib/"
@@ -101,5 +103,22 @@ test ! -L "$target_home/.codex"
 deploy_config --force
 test ! -e "$target_home/.codex"
 test ! -L "$target_home/.codex"
+
+# mise alone follows a custom XDG configuration path.
+target_home="$TMP_ROOT/xdg-home"
+export XDG_CONFIG_HOME="$TMP_ROOT/xdg-config"
+mkdir -p "$target_home" "$XDG_CONFIG_HOME/mise"
+printf 'personal mise config\n' > "$XDG_CONFIG_HOME/mise/config.toml"
+deploy_config
+test ! -L "$XDG_CONFIG_HOME/mise/config.toml"
+grep -qx 'personal mise config' "$XDG_CONFIG_HOME/mise/config.toml"
+test ! -e "$target_home/.config/mise"
+test "$target_home/.config/nvim" -ef "$fixture_repo/config/nvim"
+deploy_config --force
+test "$XDG_CONFIG_HOME/mise/config.toml" -ef "$fixture_repo/config/mise/config.toml"
+grep -qx 'personal mise config' "$XDG_CONFIG_HOME/mise"/config.toml.backup-*/original
+remove_symlinks "$fixture_repo" "$target_home" >/dev/null
+test ! -L "$XDG_CONFIG_HOME/mise/config.toml"
+grep -qx 'personal mise config' "$XDG_CONFIG_HOME/mise"/config.toml.backup-*/original
 
 echo 'Direct configuration links reflect checkout edits and preserve previous snapshots.'
