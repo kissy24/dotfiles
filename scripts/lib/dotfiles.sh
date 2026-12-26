@@ -306,36 +306,65 @@ require_dotfiles_tool() {
     return 1
 }
 
-dotfiles_casks_available() {
-    [ "$(uname -s)" = Darwin ] || return 1
-    # On Apple Silicon mise and Homebrew use the same Caskroom. Check standard
-    # installations even if a terminal no longer puts Homebrew on PATH.
-    if type -P brew >/dev/null || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]; then
-        echo "Keeping existing macOS app and font management while Homebrew is installed." >&2
-        return 1
+dotfiles_cask_candidates() {
+    local repo_root=$1 desired_state=$2 status
+    status=$(dotfiles_mise "$repo_root" bootstrap packages status --json) || return
+    /usr/bin/python3 -I -c '
+import json, re, sys
+desired = sys.argv[1]
+casks = json.load(sys.stdin)["brew-cask"]
+if casks.get("available") is not True:
+    sys.exit("Error: The mise Cask manager is unavailable.")
+names = set()
+for item in casks["packages"]:
+    name, state = item["package"], item["state"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.+-]*", name) or name in names:
+        sys.exit("Error: Unexpected Cask name.")
+    names.add(name)
+    if state not in {"installed", "missing", "skipped"}:
+        sys.exit("{}: {}".format(name, item.get("reason", state)))
+    if state != desired:
+        continue
+    owner = item.get("managed_by")
+    if state == "missing" and owner is None:
+        print(name)
+    elif state == "installed" and owner == "mise":
+        version = item["installed_version"]
+        if not re.fullmatch(r"\S+", version):
+            sys.exit("Error: Unexpected installed Cask version.")
+        print(name, version)
+' "$desired_state" <<< "$status"
+}
+
+dotfiles_caskroom_conflict() {
+    local token=$1 state=$2 path arm_path="/opt/homebrew/Caskroom/$1"
+    # mise uses /opt/homebrew for Casks on both architectures. Intel
+    # Homebrew (including under Rosetta) can also have a separate record.
+    if [ "$state" = installed ]; then
+        arm_path="$arm_path/.metadata"
     fi
+    for path in "$arm_path" "/usr/local/Caskroom/$token"; do
+        if [ -e "$path" ] || [ -L "$path" ]; then
+            printf 'Skipping %s because a conflicting Caskroom entry exists at %s.\n' "$token" "$path" >&2
+            return 0
+        fi
+    done
+    return 1
 }
 
 install_dotfiles_casks() {
-    local repo_root=$1 state candidates token path
+    local repo_root=$1 candidates token path
     local -a packages=()
-    dotfiles_casks_available || return 0
-    state=$(dotfiles_mise "$repo_root" bootstrap packages status --json) || return
-    candidates=$(python3 -I -c '
-import json, sys
-for package in json.load(sys.stdin).get("brew-cask", {}).get("packages", []):
-    if package["state"] == "missing":
-        print(package["package"])
-    elif package["state"] not in {"installed", "skipped"}:
-        sys.exit("{}: {}".format(package["package"], package.get("reason", package["state"])))
-' <<< "$state") || return
+    [ "$(uname -s)" = Darwin ] || return 0
+    candidates=$(dotfiles_cask_candidates "$repo_root" missing) || return
     while IFS= read -r token; do
         [ -n "$token" ] || continue
+        if dotfiles_caskroom_conflict "$token" missing; then continue; fi
         # These targets can exist without any cask receipt. Leave them in place.
         case "$token" in
             rio)
                 for path in /Applications/rio.app "$HOME/Applications/rio.app" \
-                    /opt/homebrew/bin/rio "$HOME/.terminfo/72/rio"; do
+                    /opt/homebrew/bin/rio /usr/local/bin/rio "$HOME/.terminfo/72/rio"; do
                     if [ -e "$path" ] || [ -L "$path" ]; then
                         echo "Skipping Rio because an unmanaged target exists at $path." >&2
                         continue 2

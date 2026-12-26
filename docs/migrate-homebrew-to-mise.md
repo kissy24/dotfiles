@@ -1,31 +1,16 @@
-# Homebrew から mise への移行
+# Rioとフォントをmiseへ移す
 
-CLIはmise、macOSアプリとフォントはmiseの `brew-cask` パッケージで管理します。詳細は [miseの公式資料](https://mise.jdx.dev/bootstrap/packages/brew-cask.html)を参照してください。
+Homebrew本体を残し、`rio` と `font-udev-gothic-nf` の所有をmiseへ移します。Caskは[mise公式資料](https://mise.jdx.dev/bootstrap/packages/brew-cask.html)を参照してください。
 
-## 1. 棚卸し
+## CLIと初期導入
 
-最初の端末でHomebrewが使える状態のまま、一覧とprefixを記録します。最初の端末はGUI解除まで開いたままにします。
-
-```sh
-inventory_dir=$(mktemp -d "${TMPDIR:-/tmp}/brew-migration.XXXXXX")
-brew list --formula
-brew list --cask
-brew tap
-brew --prefix | tee "$inventory_dir/prefix"
-brew bundle dump --file "$inventory_dir/Brewfile"
-```
-
-新規一時ディレクトリに保存するため、既存Brewfileは上書きしません。`brew --prefix` の値は、HomebrewがPATHから消えた後に公式uninstallerへ渡します。
-
-## 2. CLIを移す
-
-同じ端末で、リポジトリのルートからsetupします。既存mise設定が保持されて取り込まれなかった場合は必要な設定を統合して再実行します。日常のPATHから `brew shellenv` を外し、シェルを再起動して別端末を開きます。最初の端末は閉じないでください。
+事前に `brew list --formula`、`brew list --cask`、`brew --prefix` で棚卸しします。リポジトリのルートでsetupを実行すると、Homebrewがあっても未導入で競合しないアプリとフォントは追加されます。既存のHomebrew所有caskはそのまま残り、pkgupdはmise所有のcaskだけを更新します。既存mise設定がsetupで保持された場合は必要な設定を統合して再実行します。
 
 ```sh
 ./setup.sh
 ```
 
-新しい端末で確認します。`git` は `/usr/bin/git` であること、必要なCLIはそれぞれ `mise which` で確認します。普段の作業ができるまでHomebrewを削除しないでください。
+シェルを再起動してCLIを確認します。`git` は `/usr/bin/git`、必要なCLIは `mise which` で実体を確認してください。
 
 ```sh
 command -v mise
@@ -34,41 +19,28 @@ mise doctor
 mise which nvim
 ```
 
-CLIの個別追加・版指定・更新・削除・復旧にはmise標準コマンドを使います。例: `mise use -g ripgrep@latest`、`mise upgrade ripgrep`、`mise uninstall ripgrep@15.1.0`（削除対象の導入版を指定）、`mise install`（設定記載のツールを復旧）。7日待機は公開日時を取得できるバックエンドでのmise CLI版解決、uvのpre-commit更新、Bunの依存ロック更新に適用されます。GUI caskは対象外です。
+CLIを個別に追加・版指定するには `mise use -g ripgrep@latest`、更新には `mise upgrade ripgrep`、削除には `mise uninstall ripgrep@15.1.0`（導入版を指定）、設定記載ツールの復旧には `mise install` を使います。7日待機は公開日時を取得できるバックエンドのCLI版解決、uvのpre-commit更新、Bunの依存ロック更新に適用されます。
 
-## 3. GUIとHomebrewを移す
+## Homebrew所有caskの移行
 
-最初の端末に戻ります。シェル再起動や別端末から続ける場合、変数は引き継がれないため、棚卸しで記録した一時ディレクトリのパスから `inventory_dir` を設定し直してください。
+Rioを終了する前に、macOS標準ターミナルを `Cmd+Space` から開きます。Rioの設定・データとフォントを必要に応じて退避し、標準ターミナルからRioを終了します。各対象について `mise bootstrap packages status --json` で所有状態を確認し、`/opt/homebrew/bin/brew` と `/usr/local/bin/brew` のうち存在する各brewで `brew list --cask --versions rio` と `brew list --cask --versions font-udev-gothic-nf` を照合します。両prefixの `Caskroom/rio/.metadata` と `Caskroom/font-udev-gothic-nf/.metadata` も確認してください。mise statusではIntel/Rosetta側の `/usr/local/Caskroom` は検出できません。両側の所有記録が食い違う、所有者を特定できない、または予期しないファイルがあれば中止します。所有が一方のHomebrewと確定した対象だけ、そのprefixの絶対パスの `bin/brew` で解除します。共有Caskroomでは一覧だけで所有者を判定できません。
 
-アプリとフォントの所有者、設定・データ・ライセンスを確認して必要なものをバックアップします。Apple SiliconとIntelのどちらでもmiseのCaskroomは `/opt/homebrew/Caskroom` です。共有prefixを丸ごと削除するとmiseのcaskも失うおそれがあります。既存フォントがある場合setupは重複導入を保留するため、配置先も確認してください。
+RioをHomebrewが所有している場合だけ `HOMEBREW_NO_AUTOREMOVE=1` を付け、確認したprefixの `bin/brew uninstall --cask rio` で解除します。`--zap` は使いません。statusで `missing`、両prefixにmetadataがなく、既存ファイルとの競合もないことを確かめてから `./setup.sh` を再実行します。setupは既存ファイルを保護し、別の未所有・競合なしcaskも同時に導入することがあります。
 
-Homebrewが使える間に、移行対象の `rio` と `font-udev-gothic-nf` だけを一覧で照合し、必要なら一つずつ公式の `brew uninstall --cask rio` または `brew uninstall --cask font-udev-gothic-nf` で解除します。`--zap` は使いません。設定とデータを先にバックアップしてください。
-
-公式uninstallerをリポジトリ外の一時ディレクトリへ保存し、内容を読んでから、記録したprefixに対するdry-runを確認します。公式スクリプトは `--path PATH` と `--dry-run` をサポートします。
+statusの `managed_by` が `mise` でRioが起動することを確認してから、フォントへ進みます。miseが誤って `/opt/homebrew/~/.terminfo/72/rio` に置いた場合に `infocmp rio` が失敗することがあります。アプリ内のterminfoを `~/.terminfo/72/rio` にリンクして復旧します。リンク先が存在し、リンク元が存在しない場合だけ実行します。既存リンクやファイルがあれば上書きせず調査してください。
 
 ```sh
-uninstaller="$inventory_dir/homebrew-uninstall.sh"
-curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/uninstall.sh -o "$uninstaller"
-less "$uninstaller"
-prefix=$(cat "$inventory_dir/prefix")
-/bin/bash "$uninstaller" --dry-run --path "$prefix"
+mkdir -p "$HOME/.terminfo/72"
+ln -s /Applications/rio.app/Contents/Resources/72/rio "$HOME/.terminfo/72/rio"
+infocmp -x rio
 ```
 
-表示を確認した場合だけ、同じ端末でdry-runを外して実行します。uninstallerはHomebrewのパッケージも削除します。
+後日mise側が修正されたら、修正版が動くことを確認してからこのリンクだけを解除します。
 
-```sh
-/bin/bash "$uninstaller" --path "$prefix"
-```
+次にフォントを確認します。Homebrew所有の場合だけ `HOMEBREW_NO_AUTOREMOVE=1` を付け、確認したprefixの `bin/brew uninstall --cask font-udev-gothic-nf` で解除します。statusが `missing`、両prefixにmetadataがなく、既存フォントファイルもないことを確かめて `./setup.sh` を再実行します。statusの `managed_by` が `mise` でフォントが表示されることを確認します。問題があれば再実行せずstatusとエラーを調べます。
 
-残存物があれば再実行せず、出力とprefix内の所有者を確認してください。[公式uninstaller](https://github.com/Homebrew/install/blob/HEAD/uninstall.sh)に説明があります。
+## 注意
 
-## 4. miseで再セットアップ
+Apple SiliconではHomebrewとmiseが `/opt/homebrew/Caskroom` を共有します。IntelのHomebrew標準prefixは `/usr/local` です。後日Homebrew本体を削除する際、uninstallerはmise所有caskを含むprefix内のファイルを削除します。削除前にmise所有caskを退避し、prefix全体を手動で消さないでください。
 
-HomebrewがPATHと標準prefixから検出されない状態でsetupを再実行します。GUIの所有権、アプリの動作、フォント重複を確認し、最後にJSON状態を確認します。
-
-```sh
-./setup.sh
-mise bootstrap packages status --json
-```
-
-GUIが保留または失敗した場合は原因を直してsetupを再実行します。CLIは `mise install` で復旧できます。
+`brew install --cask` による復旧は、statusが明示的に `missing` で、両prefixの対象Caskroomディレクトリ、アプリ、フォント、RioのCLIやterminfoが残っていないと確認できた場合だけにします。移行後に `brew doctor` がunbrewedファイルなどを警告する場合があります。CaskroomやアプリをHomebrew管理に戻さず、miseのstatusと動作を確認してください。

@@ -22,14 +22,16 @@ ln -s "$checkout/bin/pkgupd" "$tmp/home/.local/bin/pkgupd"
 cp "$root/packages/bun-lsp/"{package.json,bun.lock,bunfig.toml} "$bun_project/"
 cp "$bun_project/"{package.json,bun.lock,bunfig.toml} "$live_lsp/"
 
-# Hide only the host's standard Homebrew executable paths in the test shells.
+# Route the Cask file checks to a fixture tree, including both Homebrew prefixes.
 cat > "$tmp/isolated-bash" <<'BASH_ENV'
 function [ {
-    case "$*" in
-        '-x /opt/homebrew/bin/brew ]'|'-x /usr/local/bin/brew ]'|\
-        '-e /Applications/rio.app ]'|'-L /Applications/rio.app ]'|\
-        '-e /opt/homebrew/bin/rio ]'|'-L /opt/homebrew/bin/rio ]') return 1 ;;
-    esac
+    if builtin '[' "$#" -eq 3 ']'; then
+        case "$1:$2" in
+            -[defLx]:/opt/homebrew/*|-[defLx]:/usr/local/*|-[defLx]:/Applications/*|-[defLx]:/Library/Fonts/*)
+                builtin '[' "$1" "$TEST_MAC_ROOT$2" "$3"
+                return ;;
+        esac
+    fi
     builtin '[' "$@"
 }
 BASH_ENV
@@ -79,7 +81,15 @@ print(json.dumps(outdated))
         else
             printf '%s/%s\n' "$MOCK_BIN" "$2"
         fi ;;
-    'mise bootstrap packages status --json') printf '%s\n' "$CASK_STATUS" ;;
+    'mise bootstrap packages status --json')
+        if [ "$(grep -Fxc "$call" "$LOG")" -gt 1 ]; then
+            if [ -n "$CASK_COMPETE_RECHECK" ]; then
+                mkdir -p "$TEST_MAC_ROOT$CASK_COMPETE_RECHECK"
+            fi
+            printf '%s\n' "$CASK_STATUS_RECHECK"
+        else
+            printf '%s\n' "$CASK_STATUS"
+        fi ;;
     'mise bootstrap packages upgrade --dry-run brew-cask:rio')
         if [ "$(grep -Fxc "$call" "$LOG")" -eq 2 ]; then
             printf '%s' "$CASK_RECHECK"
@@ -88,6 +98,7 @@ print(json.dumps(outdated))
         fi ;;
     'mise bootstrap packages upgrade --yes brew-cask:rio') ;;
     'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio brew-cask:font-udev-gothic-nf'|\
+    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio'|\
     'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf') ;;
     'sudo apt-get update'|'sudo apt-get install --only-upgrade --no-remove -- git=2.0') ;;
     'apt list --upgradable') printf '%s\n' "$APT_UPGRADES" ;;
@@ -130,6 +141,7 @@ run_fixture() {
     local cask_status='{"brew-cask":{"available":true,"packages":[]}}'
     env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" XDG_DATA_HOME="$tmp/data" BASH_ENV="$tmp/isolated-bash" \
         TEST_OS="${TEST_OS:-Linux}" FAIL_AT="${FAIL_AT:-}" LOG="$tmp/calls" BUN_PROJECT="$bun_project" \
+        TEST_MAC_ROOT="$tmp/macos" \
         XDG_CONFIG_HOME="${TEST_CONFIG_HOME:-$tmp/home/.config}" TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         BUN_UPDATE_CHANGES="${BUN_UPDATE_CHANGES:-1}" \
         MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" CHECKOUT="$checkout" MOCK_BIN="$tmp/bin" \
@@ -137,6 +149,8 @@ run_fixture() {
         TEST_MISE_UPDATES="${MISE_UPDATES-yes}" APT_UPGRADES="${APT_UPGRADES-$'Listing...\ngit/jammy 2.0 amd64 [upgradable from: 1.0]\nunmanaged-apt/jammy 2.0 amd64 [upgradable from: 1.0]'}" \
         UV_UPGRADES="${UV_UPGRADES-$'pre-commit v4.7.0 [latest: 4.8.0]\nunmanaged-uv v1.0 [latest: 2.0]'}" \
         CASK_STATUS="${CASK_STATUS-$cask_status}" \
+        CASK_STATUS_RECHECK="${CASK_STATUS_RECHECK-${CASK_STATUS-$cask_status}}" \
+        CASK_COMPETE_RECHECK="${CASK_COMPETE_RECHECK:-}" \
         CASK_UPDATE="${CASK_UPDATE:-}" CASK_RECHECK="${CASK_RECHECK-${CASK_UPDATE:-}}" \
         "$@" > "$tmp/output" 2>&1
 }
@@ -273,13 +287,6 @@ grep -Fxq '{"name":"mocked-manifest-change"}' "$bun_project/package.json"
 grep -Fxq 'mocked-lock-change' "$bun_project/bun.lock"
 cmp "$root/packages/bun-lsp/bunfig.toml" "$bun_project/bunfig.toml"
 
-# Setup and updates defer Casks while any standard Homebrew install exists.
-ln -s manager "$tmp/bin/brew"
-TEST_OS=Darwin MISE_UPDATES=no run_pkgupd --mise-only <<< y
-expect_calls "${mise_preview[@]}"
-test "$(grep -Fc '[y/N]' "$tmp/output" || true)" -eq 0
-unlink "$tmp/bin/brew"
-
 # On a brew-free host, mock Darwin and exercise both Cask ownership cases.
 TEST_OS=Darwin MISE_UPDATES=no \
     CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"homebrew","installed_version":"0.1"}]}}' \
@@ -293,6 +300,7 @@ TEST_OS=Darwin MISE_UPDATES=no \
 expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json' \
     'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
     'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
+    'mise bootstrap packages status --json' \
     'mise bootstrap packages upgrade --yes brew-cask:rio'
 grep -Fq '0.1' "$tmp/output"
 grep -Fq '0.2' "$tmp/output"
@@ -329,6 +337,84 @@ CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state"
 test "$status" -ne 0
 expect_calls 'mise bootstrap packages status --json'
 grep -Fq 'mocked API failure' "$tmp/output"
+
+# Homebrew can remain on PATH. Setup installs just the unclaimed target.
+ln -s manager "$tmp/bin/brew"
+CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"homebrew","installed_version":"0.1"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
+    setup_casks
+expect_calls 'mise bootstrap packages status --json' \
+    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf'
+
+# An Intel Homebrew receipt may not be visible to mise. Protect that Cask
+# even when mise says it is missing and brew has been removed from PATH.
+unlink "$tmp/bin/brew"
+mv "$tmp/home/Applications/rio.app" "$tmp/personal-rio.app"
+intel_rio="$tmp/macos/usr/local/Caskroom/rio"
+mkdir -p "$intel_rio"
+printf 'Intel receipt
+' > "$intel_rio/receipt"
+CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"missing"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
+    setup_casks
+expect_calls 'mise bootstrap packages status --json' \
+    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf'
+grep -Fxq 'Intel receipt' "$intel_rio/receipt"
+mv "$intel_rio" "$tmp/intel-rio"
+
+# An unmanaged font protects that target while the unclaimed Rio can install.
+mkdir -p "$tmp/home/Library/Fonts"
+font="$tmp/home/Library/Fonts/UDEVGothicNFLG-Regular.ttf"
+printf 'personal font\n' > "$font"
+CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"missing"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
+    setup_casks
+expect_calls 'mise bootstrap packages status --json' \
+    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio'
+grep -Fxq 'personal font' "$font"
+mv "$font" "$tmp/personal-font"
+
+# Without either receipt or existing artifacts, both can still be installed.
+CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"missing"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
+    setup_casks
+expect_calls 'mise bootstrap packages status --json' \
+    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio brew-cask:font-udev-gothic-nf'
+
+# When both managers are present, only the mise-owned target is updated.
+ln -s manager "$tmp/bin/brew"
+mixed_status='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"mise","installed_version":"0.1"},{"package":"font-udev-gothic-nf","state":"installed","managed_by":"homebrew","installed_version":"2.0"}]}}'
+TEST_OS=Darwin MISE_UPDATES=no CASK_STATUS="$mixed_status" CASK_UPDATE='install cask rio/0.2' \
+    run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json' \
+    'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
+    'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
+    'mise bootstrap packages status --json' \
+    'mise bootstrap packages upgrade --yes brew-cask:rio'
+
+# An installed Cask without a recognized owner must not be updated.
+TEST_OS=Darwin MISE_UPDATES=no \
+    CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","installed_version":"0.1"}]}}' \
+    run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json'
+test "$(grep -Fc '[y/N]' "$tmp/output" || true)" -eq 0
+
+# A receipt or owner change after confirmation must not permit an update.
+for conflict in ownership receipt; do
+    recheck="$mixed_status"
+    receipt=''
+    if [ "$conflict" = ownership ]; then
+        recheck='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"homebrew","installed_version":"0.1"}]}}'
+    else
+        receipt='/opt/homebrew/Caskroom/rio/.metadata'
+    fi
+    status=0
+    TEST_OS=Darwin MISE_UPDATES=no CASK_STATUS="$mixed_status" CASK_UPDATE='install cask rio/0.2' \
+        CASK_STATUS_RECHECK="$recheck" CASK_COMPETE_RECHECK="$receipt" \
+        run_pkgupd --mise-only <<< y || status=$?
+    test "$status" -ne 0
+    expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json' \
+        'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
+        'mise bootstrap packages upgrade --dry-run brew-cask:rio' \
+        'mise bootstrap packages status --json'
+done
+unlink "$tmp/bin/brew"
 
 MISE_UPDATES=no run_pkgupd --mise-only <<< y
 expect_calls "${mise_preview[@]}"
