@@ -175,7 +175,7 @@ echo "$step..."
 install_pre_commit
 
 step="Checking installed CLI tools"
-for tool in lazygit rg gh herdr zoxide fzf nvim bun uv; do
+for tool in lazygit rg gh herdr zoxide fzf nvim bun uv osv-scanner; do
     executable=$(dotfiles_mise "$REPO_ROOT" which "$tool")
     "$executable" --version
 done
