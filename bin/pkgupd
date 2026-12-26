@@ -90,21 +90,11 @@ for item in json.load(sys.stdin).values():
 }
 
 update_mise_casks() {
-    local status owned name current plan revised
-    status=$(dotfiles_mise "$repo_root" bootstrap packages status --json)
-    owned=$(python3 -I -c '
-import json, re, sys
-for item in json.load(sys.stdin).get("brew-cask", {}).get("packages", []):
-    name, state = item["package"], item["state"]
-    if state not in {"installed", "missing", "skipped"}:
-        sys.exit("{}: {}".format(name, item.get("reason", state)))
-    if item.get("managed_by") == "mise" and state == "installed":
-        if not re.fullmatch(r"[a-z0-9][a-z0-9_.+-]*", name):
-            sys.exit("Error: Unexpected Cask name")
-        print(name, item["installed_version"])
-' <<< "$status")
+    local owned name current plan revised rechecked
+    owned=$(dotfiles_cask_candidates "$repo_root" installed)
     if [ -z "$owned" ]; then return 0; fi
     while read -r name current <&3; do
+        if dotfiles_caskroom_conflict "$name" installed; then continue; fi
         plan=$(dotfiles_mise "$repo_root" bootstrap packages upgrade --dry-run "brew-cask:$name")
         if ! grep -Fq "install cask $name/" <<< "$plan"; then continue; fi
         printf '%s (現在 %s)\n%s\n' "$name" "$current" "$plan"
@@ -112,6 +102,11 @@ for item in json.load(sys.stdin).get("brew-cask", {}).get("packages", []):
             revised=$(dotfiles_mise "$repo_root" bootstrap packages upgrade --dry-run "brew-cask:$name")
             if [ "$revised" != "$plan" ]; then
                 printf '確認中に Cask %s の更新計画が変わったため、中止します。\n' "$name" >&2
+                return 1
+            fi
+            rechecked=$(dotfiles_cask_candidates "$repo_root" installed)
+            if ! grep -Fxq "$name $current" <<< "$rechecked" || dotfiles_caskroom_conflict "$name" installed; then
+                printf '確認中に Cask %s の管理元または導入済みの版が変わったため、中止します。\n' "$name" >&2
                 return 1
             fi
             dotfiles_mise "$repo_root" bootstrap packages upgrade --yes "brew-cask:$name"
@@ -124,7 +119,7 @@ update_mise_binary
 step="Checking mise tools"
 update_mise_tools
 step="Checking macOS Casks"
-if dotfiles_casks_available; then
+if [ "$(uname -s)" = Darwin ]; then
     update_mise_casks
 fi
 if [ "$#" -eq 1 ]; then exit 0; fi

@@ -155,6 +155,10 @@ bun -e '
     import assert from "node:assert/strict";
     import config from "./config/rio/config.toml";
     import lazygit from "./config/lazygit/config.yml";
+    import mise from "./config/mise/config.toml";
+    for (const cask of ["rio", "font-udev-gothic-nf"]) {
+        assert.equal(mise.bootstrap.packages["brew-cask:" + cask].os, "macos");
+    }
     assert.equal(config.colors.background, "#1a1b26");
     assert.equal(config.colors.foreground, "#c0caf5");
     assert.equal(lazygit.gui.theme.defaultFgColor[0], config.colors.foreground);
