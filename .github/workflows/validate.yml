@@ -5,12 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '37 0 1 * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -19,6 +21,7 @@ env:
 jobs:
   validate:
     name: Validate on ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -169,6 +172,7 @@ jobs:
           done
 
   macos-casks:
+    if: github.event_name == 'schedule'
     name: Validate Casks on macos-15
     runs-on: macos-15
     timeout-minutes: 15
