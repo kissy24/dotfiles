@@ -27,6 +27,7 @@ destinations = [
     (config_home / "mise/config.toml" if dest == ".config/mise/config.toml" else home / dest, root / source)
     for dest, source in (row.split() for row in managed)
 ]
+destinations.append((config_home / "mise/conf.d/dev.toml", root / "config/mise/dev.toml"))
 for dest, source in destinations:
     links[str(dest)] = os.readlink(dest)
     if not dest.samefile(source):

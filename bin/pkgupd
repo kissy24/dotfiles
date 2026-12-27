@@ -61,23 +61,24 @@ print(current, candidate if key(candidate) > key(current) else current)
 }
 
 update_mise_tools() {
-    local plan changes name version current
+    local dev_config plan changes name version current
     local -a versions=()
-    plan=$(dotfiles_mise "$repo_root" outdated --json)
+    dev_config=$(managed_mise_dev_config "$repo_root" "$HOME")
+    plan=$(dotfiles_mise_with_dev_config "$repo_root" "$dev_config" outdated --json)
     changes=$(python3 -I -c '
 import json, re, sys
 from pathlib import Path
 
-config = Path(sys.argv[1]).resolve()
+configs = {Path(path).resolve() for path in sys.argv[1:] if path}
 for item in json.load(sys.stdin).values():
     source = item.get("source", {})
-    if source.get("type") != "mise.toml" or Path(source["path"]).resolve() != config:
+    if source.get("type") != "mise.toml" or Path(source["path"]).resolve() not in configs:
         continue
     name, latest, current = item["name"], item["latest"], item["current"]
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]*", name) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", latest):
         sys.exit(f"Error: Unexpected mise update candidate for {name!r}")
     print(name, latest, current or "(未導入)")
-' "$repo_root/config/mise/config.toml" <<< "$plan")
+' "$repo_root/config/mise/config.toml" "$dev_config" <<< "$plan")
     if [ -z "$changes" ]; then return 0; fi
     while read -r name version current; do
         printf '%s %s -> %s\n' "$name" "$current" "$version"
@@ -85,7 +86,11 @@ for item in json.load(sys.stdin).values():
     done <<< "$changes"
 
     if confirm '表示したバージョンの mise ツールをインストールしますか？'; then
-        dotfiles_mise "$repo_root" install --yes "${versions[@]}"
+        if [ "$(managed_mise_dev_config "$repo_root" "$HOME")" != "$dev_config" ]; then
+            printf '確認中に mise の開発用設定が切り替わったため、中止します。\n' >&2
+            return 1
+        fi
+        dotfiles_mise_with_dev_config "$repo_root" "$dev_config" install --yes "${versions[@]}"
     fi
 }
 

@@ -44,7 +44,7 @@ collect_github_repositories() {
             pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman \
             golang/tools mason-org/mason-registry raphamorim/rio yuru7/udev-gothic
         sed -nE 's#^[[:space:]]*[[:alnum:]_-]+[[:space:]]*=[[:space:]]*"aqua:([[:alnum:]_.-]+/[[:alnum:]_.-]+)".*#\1#p' \
-            "$REPO_ROOT/config/mise/config.toml"
+            "$REPO_ROOT/config/mise/config.toml" "$REPO_ROOT/config/mise/dev.toml"
         sed -nE "s/^[[:space:]]*[{'\"]?[[:space:]]*['\"]([[:alnum:]_.-]+\/[[:alnum:]_.-]+)['\"].*/\1/p" \
             "$REPO_ROOT"/config/nvim/lua/plugins/*.lua
         sed -nE 's#.*https://github\.com/([[:alnum:]_.-]+/[[:alnum:]_.-]+)(\.git)?.*#\1#p' \

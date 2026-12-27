@@ -19,6 +19,7 @@ printf '  - uses: example/action@deadbeef\n' > "$repo/.github/workflows/test.yml
     done
     printf '"brew-cask:rio" = { os = "macos" }\n'
 } > "$repo/config/mise/config.toml"
+printf '[tool_alias]\ncopilot = "aqua:example/dev-cli"\n' > "$repo/config/mise/dev.toml"
 cat > "$tmp/bin/curl" <<'CURL'
 #!/bin/bash
 url=${!#}
@@ -32,6 +33,7 @@ if [ "$MODE" = failure ]; then
     case "$url" in
         */repos/jdx/mise) echo '{"archived":true,"disabled":false}'; exit ;;
         */repos/herdrdev/herdr) echo '{"archived":false,"disabled":true}'; exit ;;
+        */repos/example/dev-cli) echo '{"archived":true,"disabled":false}'; exit ;;
         */repos/mason-org/mason-registry) echo '{}'; exit ;;
         */repos/LuaLS/lua-language-server) echo '{"archived":"false","disabled":false}'; exit ;;
         */repos/golang/tools) echo 'not JSON'; exit ;;
@@ -57,6 +59,7 @@ grep -Fxq 'OK: yuru7/udev-gothic' "$tmp/out"
 grep -Fxq 'OK: astral-sh/python-build-standalone' "$tmp/out"
 grep -Fxq 'OK: jdx/mise' "$tmp/out"
 grep -Fxq 'OK: herdrdev/herdr' "$tmp/out"
+grep -Fxq 'OK: example/dev-cli' "$tmp/out"
 if grep -Eq '/formula/|/repos/Homebrew/(brew|install)$' "$CURL_LOG"; then
     echo 'Dependency audit still requests Homebrew Formula or Homebrew runtime metadata.' >&2
     exit 1
@@ -64,7 +67,7 @@ fi
 status=0
 MODE=failure "$repo/scripts/check-dependency-eol.sh" > "$tmp/out" 2>&1 || status=$?
 test "$status" -eq 1
-for expected in 'jdx/mise is archived' 'herdrdev/herdr is disabled' \
+for expected in 'jdx/mise is archived' 'herdrdev/herdr is disabled' 'example/dev-cli is archived' \
     'Invalid lifecycle metadata for mason-org/mason-registry' 'Invalid lifecycle metadata for golang/tools' \
     'Could not read GitHub repository metadata: pre-commit/pre-commit' \
     'Invalid lifecycle metadata for LuaLS/lua-language-server' \

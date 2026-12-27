@@ -83,10 +83,20 @@ echo "Checking CLI startup..."
 git --version >/dev/null
 lazygit --version >/dev/null
 gh --version >/dev/null
-for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go osv-scanner; do
+for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go; do
     test "$(command -v "$tool")" -ef "$(mise which "$tool")"
 done
-osv-scanner --version >/dev/null
+mise_config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+case "$mise_config_home" in /*) ;; *) mise_config_home="$HOME/.config" ;; esac
+dev_link="$mise_config_home/mise/conf.d/dev.toml"
+if [ -L "$dev_link" ] && [ "$dev_link" -ef "$repo_root/config/mise/dev.toml" ]; then
+    for tool in copilot osv-scanner; do
+        test "$(command -v "$tool")" -ef "$(mise which "$tool")"
+    done
+    test "$(env -u COPILOT_AUTO_UPDATE mise exec -- printenv COPILOT_AUTO_UPDATE)" = false
+    mise exec -- copilot --version >/dev/null
+    osv-scanner --version >/dev/null
+fi
 
 echo "Checking that project mise versions take precedence..."
 mkdir -p "$TMP_ROOT/mise-project"
@@ -157,6 +167,11 @@ bun -e '
     import config from "./config/rio/config.toml";
     import lazygit from "./config/lazygit/config.yml";
     import mise from "./config/mise/config.toml";
+    import miseDev from "./config/mise/dev.toml";
+    for (const tool of ["copilot", "osv-scanner"]) {
+        assert.ok(!Object.hasOwn(mise.tools, tool));
+        assert.ok(Object.hasOwn(miseDev.tools, tool));
+    }
     for (const cask of ["rio", "font-udev-gothic-nf"]) {
         assert.equal(mise.bootstrap.packages["brew-cask:" + cask].os, "macos");
     }

@@ -2,16 +2,18 @@
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(dirname "$0")
-REPO_ROOT=$(cd "$SCRIPT_DIR" && pwd)
+REPO_ROOT=$(cd -P -- "$SCRIPT_DIR" && pwd -P)
 FORCE=0
+DEV=0
 
 # shellcheck source=scripts/lib/dotfiles.sh
 source "$REPO_ROOT/scripts/lib/dotfiles.sh"
 
 usage() {
     cat <<'EOF'
-Usage: ./setup.sh [--force]
+Usage: ./setup.sh [--dev] [--force]
 
+  --dev      Enable the optional OSV-Scanner and GitHub Copilot CLI tools
   --force    Back up and replace existing dotfiles instead of skipping them
   --help     Show this help
 EOF
@@ -19,6 +21,10 @@ EOF
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
+        --dev)
+            DEV=1
+            shift
+            ;;
         --force)
             FORCE=1
             shift
@@ -141,10 +147,19 @@ if [ -L "$mise_config" ] && [ "$(readlink "$mise_config")" = "$REPO_ROOT/config/
 else
     echo "Warning: mise configuration not linked at $mise_config. Setup will use the checkout configuration." >&2
 fi
+if [ "$DEV" -eq 1 ]; then
+    step="Deploying mise development configuration"
+    deploy_dotfiles "$REPO_ROOT" "$HOME" "$FORCE" mise-dev
+fi
+mise_dev_config=$(managed_mise_dev_config "$REPO_ROOT" "$HOME")
+if [ "$DEV" -eq 1 ] && [ -z "$mise_dev_config" ]; then
+    echo "Error: Could not enable the mise development profile at $(mise_config_home "$HOME")/mise/conf.d/dev.toml. Resolve the conflict above and rerun ./setup.sh --dev." >&2
+    exit 1
+fi
 
 step="Installing mise tools"
 echo "$step..."
-dotfiles_mise "$REPO_ROOT" install
+dotfiles_mise_with_dev_config "$REPO_ROOT" "$mise_dev_config" install
 activate_dotfiles_mise_path "$REPO_ROOT"
 for tool in bun uv nvim; do
     require_dotfiles_tool "$REPO_ROOT" "$tool"
@@ -175,12 +190,18 @@ echo "$step..."
 install_pre_commit
 
 step="Checking installed CLI tools"
-for tool in lazygit rg gh herdr zoxide fzf nvim bun uv osv-scanner; do
+for tool in lazygit rg gh herdr zoxide fzf nvim bun uv; do
     executable=$(dotfiles_mise "$REPO_ROOT" which "$tool")
     "$executable" --version
 done
 executable=$(dotfiles_mise "$REPO_ROOT" which go)
 "$executable" version
+if [ -n "$mise_dev_config" ]; then
+    executable=$(dotfiles_mise_with_dev_config "$REPO_ROOT" "$mise_dev_config" which osv-scanner)
+    "$executable" --version
+    executable=$(dotfiles_mise_with_dev_config "$REPO_ROOT" "$mise_dev_config" which copilot)
+    COPILOT_AUTO_UPDATE=false "$executable" --version
+fi
 
 if [ "$mise_config_linked" -eq 1 ]; then
     echo "Setup complete. Restart your terminal."
