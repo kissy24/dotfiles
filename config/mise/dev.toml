@@ -1,0 +1,7 @@
+[tools.osv-scanner]
+version = "latest"
+slsa_signer_identity = "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0"
+slsa_signer_issuer = "https://token.actions.githubusercontent.com"
+
+[tool_alias]
+osv-scanner = "aqua:google/osv-scanner"

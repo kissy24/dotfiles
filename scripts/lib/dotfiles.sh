@@ -29,6 +29,7 @@ managed_dotfile_links() {
 .config/lazygit/config.yml config/lazygit/config.yml
 .config/gh/config.yml config/gh/config.yml
 .config/mise/config.toml config/mise/config.toml
+.config/mise/conf.d/dev.toml config/mise/dev.toml
 EOF
 }
 
@@ -53,6 +54,18 @@ has_symlink_parent() {
         esac
     done
     return 1
+}
+
+# Only an exact link to this checkout enables the development profile.
+managed_mise_dev_config() {
+    local repo_root=$1 target_home=$2 config_home link_path=mise/conf.d/dev.toml
+    local source="$repo_root/config/mise/dev.toml"
+    config_home=$(mise_config_home "$target_home") || return
+    if [ ! -L "$config_home" ] && ! has_symlink_parent "$config_home" "$link_path" &&
+        [ -f "$source" ] && [ -L "$config_home/$link_path" ] &&
+        [ "$(readlink "$config_home/$link_path")" = "$source" ]; then
+        printf '%s\n' "$source"
+    fi
 }
 
 migrate_service_directory() (
@@ -94,20 +107,24 @@ migrate_service_directory() (
 
 create_symlinks() {
     local repo_root=$1 target_home=$2 force=$3 legacy_root=${4:-} scope=${5:-all}
-    local path source_path src dest parent link backup link_home link_path
+    local path source_path src dest parent link backup link_home link_path replace
 
     echo "Creating symlinks..."
     while read -r path source_path; do
         src="$repo_root/$source_path"
         link_home=$target_home
         link_path=$path
-        if [ "$path" = .config/mise/config.toml ]; then
-            [ "$scope" != other ] || continue
-            link_home=$(mise_config_home "$target_home")
-            link_path=mise/config.toml
-        elif [ "$scope" = mise ]; then
-            continue
-        fi
+        case "$path" in
+            .config/mise/conf.d/dev.toml) [ "$scope" = mise-dev ] || continue ;;
+            .config/mise/config.toml) [ "$scope" = all ] || [ "$scope" = mise ] || continue ;;
+            *) [ "$scope" = all ] || [ "$scope" = other ] || continue ;;
+        esac
+        case "$path" in
+            .config/mise/*)
+                link_home=$(mise_config_home "$target_home")
+                link_path=${path#.config/}
+                ;;
+        esac
         dest="$link_home/$link_path"
         case "$path" in
             .config/gh/config.yml|.config/lazygit/config.yml)
@@ -131,8 +148,15 @@ create_symlinks() {
         [ "$link" != "$src" ] || { echo "- Link already exists: $dest"; continue; }
         backup=''
         if [ -e "$dest" ] || [ -L "$dest" ]; then
-            if [ "$force" -ne 1 ] && [ "$link" != "$repo_root/$path" ] &&
-                { [ -z "$legacy_root" ] || { [ "$link" != "$legacy_root/$path" ] && [ "$link" != "$legacy_root/$source_path" ]; }; }; then
+            replace=$force
+            if [ "$scope" != mise-dev ]; then
+                case "$link" in
+                    "$repo_root/$path") replace=1 ;;
+                    "$legacy_root/$path"|"$legacy_root/$source_path")
+                        [ -z "$legacy_root" ] || replace=1 ;;
+                esac
+            fi
+            if [ "$replace" -ne 1 ]; then
                 echo "- Skipping existing path: $dest (use --force to replace)"
                 continue
             fi
@@ -158,10 +182,12 @@ remove_symlinks() {
     while read -r path source_path; do
         link_home=$target_home
         link_path=$path
-        if [ "$path" = .config/mise/config.toml ]; then
-            link_home=$(mise_config_home "$target_home")
-            link_path=mise/config.toml
-        fi
+        case "$path" in
+            .config/mise/*)
+                link_home=$(mise_config_home "$target_home")
+                link_path=${path#.config/}
+                ;;
+        esac
         dest="$link_home/$link_path"
         if [ -L "$link_home" ] || has_symlink_parent "$link_home" "$link_path"; then
             echo "- Skipping path below a directory link: $dest"
@@ -169,7 +195,8 @@ remove_symlinks() {
         fi
         if [ -L "$dest" ]; then
             link=$(readlink "$dest") || return
-            if [ "$link" = "$repo_root/$path" ] || [ "$link" = "$repo_root/$source_path" ]; then
+            if [ "$link" = "$repo_root/$source_path" ] ||
+                { [ "$path" != .config/mise/conf.d/dev.toml ] && [ "$link" = "$repo_root/$path" ]; }; then
                 echo "- Removing link: $dest"
                 rm "$dest" || return
                 continue
@@ -272,17 +299,24 @@ clear_mise_environment() {
 }
 
 # Keep package operations independent of the caller's project and user/system mise config.
-dotfiles_mise() (
-    local repo_root=$1 binary
-    shift
+dotfiles_mise_with_dev_config() (
+    local repo_root=$1 dev_config=$2 binary
+    shift 2
     binary=$(find_mise) || { echo "Error: Standalone mise was not found. Run ./setup.sh." >&2; return 1; }
     clear_mise_environment
     cd / || return
     export MISE_CEILING_PATHS=/ MISE_CONFIG_DIR=/dev/null MISE_SYSTEM_CONFIG_DIR=/dev/null
     export MISE_GLOBAL_CONFIG_FILE="$repo_root/config/mise/config.toml"
-    export MISE_SYSTEM_CONFIG_FILE=/dev/null/config.toml
+    export MISE_SYSTEM_CONFIG_FILE="${dev_config:-/dev/null/config.toml}"
     "$binary" "$@"
 )
+
+dotfiles_mise() {
+    local repo_root=$1 dev_config
+    shift
+    dev_config=$(managed_mise_dev_config "$repo_root" "$HOME") || return
+    dotfiles_mise_with_dev_config "$repo_root" "$dev_config" "$@"
+}
 
 activate_dotfiles_mise_path() {
     local tool_paths tool_dir prefix=''

@@ -8,7 +8,8 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'cat "$tmp/setup.log" >&2' ERR
 root="$tmp/checkout"
 mkdir -p "$tmp/bin" "$tmp/home" "$tmp/project" "$tmp/managed-bin" "$root"
-cp -R "$source_root/"{setup.sh,scripts,config,packages,bin} "$root/"
+cp -R "$source_root/"{setup.sh,uninstall.sh,scripts,config,packages,bin} "$root/"
+ln -s "$root" "$tmp/checkout-alias"
 printf '[tools]\nnode = "latest"\n[env]\nUNTRUSTED_PROJECT = "yes"\n' > "$tmp/project/mise.toml"
 
 cat > "$tmp/bin/mise" <<'MISE'
@@ -22,9 +23,21 @@ fi
 test "$PWD" = /
 test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/config/mise/config.toml"
 test "$MISE_CEILING_PATHS" = /
+test "$MISE_CONFIG_DIR" = /dev/null
+test "$MISE_SYSTEM_CONFIG_DIR" = /dev/null
 printf '%s\n' "$*" >> "$TEST_MISE_CALLS"
 case "$1" in
-    install) test "$#" -eq 1; exit "$TEST_MISE_INSTALL_STATUS" ;;
+    install)
+        test "$#" -eq 1
+        profile=common
+        if [ "${MISE_SYSTEM_CONFIG_FILE:-}" -ef "$FIXTURE_ROOT/config/mise/dev.toml" ]; then
+            profile=dev
+        fi
+        if [ -f "$MISE_SYSTEM_CONFIG_FILE" ] && grep -iq copilot "$MISE_SYSTEM_CONFIG_FILE"; then
+            exit 97
+        fi
+        printf '%s\n' "$profile" >> "$HOME/mise-install-profiles"
+        exit "$TEST_MISE_INSTALL_STATUS" ;;
     bin-paths) printf '%s\n' "$MANAGED_BIN" ;;
     which)
         if [ "$2" = "$TEST_MISMATCH_TOOL" ]; then
@@ -84,6 +97,11 @@ set -eu
 printf '%s\n' "$1" >> "$HOME/osv-scanner-calls"
 exit "$OSV_SCANNER_VERSION_STATUS"
 OSV
+cat > "$tmp/managed-bin/copilot" <<'COPILOT'
+#!/bin/sh
+echo called >> "$HOME/copilot-calls"
+exit 97
+COPILOT
 cat > "$tmp/bin/osv-scanner" <<'OSV'
 #!/bin/sh
 echo called >> "$HOME/legacy-osv-scanner-calls"
@@ -100,13 +118,23 @@ run_setup() (
         XDG_STATE_HOME="$tmp/state" CODEX_HOME="${SETUP_TEST_CODEX_HOME:-}" \
         GITHUB_TOKEN=test GH_TOKEN=test APT_CALLS="$tmp/apt-calls" APT_STATUS="${APT_STATUS:-0}" \
         TEST_MISSING_APT_PACKAGE="${TEST_MISSING_APT_PACKAGE:-}" \
-        MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" TEST_MISE_INSTALL_STATUS="${MISE_INSTALL_STATUS:-0}" \
+        MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" MISE_CONFIG_DIR="$tmp/unmanaged/mise" \
+        MISE_SYSTEM_CONFIG_FILE="$tmp/unmanaged/mise/conf.d/local.toml" \
+        TEST_MISE_INSTALL_STATUS="${MISE_INSTALL_STATUS:-0}" \
         MANAGED_BIN="$tmp/managed-bin" TEST_MISE_CALLS="$tmp/mise-calls" \
         TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         UV_INSTALL_CALLS="$tmp/uv-install-calls" PRE_COMMIT_FIXTURE="$tmp/pre-commit" \
         PYTHON_INSTALL_STATUS="${PYTHON_INSTALL_STATUS:-0}" TOOL_INSTALL_STATUS="${TOOL_INSTALL_STATUS:-0}" \
         OSV_SCANNER_VERSION_STATUS="${OSV_SCANNER_VERSION_STATUS:-0}" \
-        "$root/setup.sh" "$@" > "$tmp/setup.log" 2>&1
+        "${SETUP_TEST_CHECKOUT:-$root}/setup.sh" "$@" > "$tmp/setup.log" 2>&1
+)
+
+run_uninstall() (
+    cd "$tmp/project"
+    env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" \
+        XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/unmanaged" \
+        XDG_STATE_HOME="$tmp/state" WSL_CONFIG_DEST="$tmp/.wslconfig" DOTFILES_TEST_WSL=1 \
+        "${SETUP_TEST_CHECKOUT:-$root}/uninstall.sh" > "$tmp/setup.log" 2>&1
 )
 
 # A tampered initial download must never be published or executed.
@@ -290,9 +318,21 @@ mkdir -p "$codex_home"
 printf 'personal config\n' > "$codex_home/config.toml"
 legacy_codex_link="$root/codex/AGENTS.md"
 ln -s "$legacy_codex_link" "$codex_home/AGENTS.md"
-for option in '' --force; do
-    : > "$tmp/home/osv-scanner-calls"
-    SETUP_TEST_CODEX_HOME="$codex_home" run_setup ${option:+"$option"}
+mise_fragments="$tmp/unmanaged/mise/conf.d"
+mkdir -p "$mise_fragments"
+dev_link="$mise_fragments/dev.toml"
+local_config="$mise_fragments/local.toml"
+printf '[tools]\ncopilot = "latest"\n' > "$tmp/personal-local.toml"
+cp "$tmp/personal-local.toml" "$local_config"
+
+check_local_mise_config() {
+    cmp "$tmp/personal-local.toml" "$local_config"
+    test ! -L "$local_config"
+    test -z "$(find "$mise_fragments" -name 'local.toml.backup-*' -print)"
+    test ! -e "$tmp/home/copilot-calls"
+}
+
+check_successful_setup() {
     test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
     test ! -L "$codex_home/config.toml"
     grep -qx 'personal config' "$codex_home/config.toml"
@@ -300,8 +340,33 @@ for option in '' --force; do
     test -z "$(find "$codex_home" -mindepth 1 -maxdepth 1 ! -name config.toml ! -name AGENTS.md -print)"
     grep -Fxq 'install --hook-type pre-commit --hook-type commit-msg --install-hooks' "$tmp/home/installed-hooks"
     cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
-    test "$(cat "$tmp/home/osv-scanner-calls")" = --version
+    check_local_mise_config
     unlink "$tmp/home/installed-hooks"
+}
+
+# Fresh setup, including --force, installs only the common tools.
+for option in '' --force; do
+    : > "$tmp/home/mise-install-profiles"
+    SETUP_TEST_CODEX_HOME="$codex_home" run_setup ${option:+"$option"}
+    test ! -e "$dev_link"
+    test ! -L "$dev_link"
+    test ! -e "$tmp/home/.config/mise/conf.d/dev.toml"
+    test "$(cat "$tmp/home/mise-install-profiles")" = common
+    test ! -e "$tmp/home/osv-scanner-calls"
+    check_successful_setup
+done
+
+# A successful opt-in stays active on ordinary runs, with or without --force.
+for option in --dev '' --force; do
+    : > "$tmp/home/mise-install-profiles"
+    : > "$tmp/home/osv-scanner-calls"
+    setup_checkout="$root"
+    if [ "$option" = --dev ]; then setup_checkout="$tmp/checkout-alias"; fi
+    SETUP_TEST_CODEX_HOME="$codex_home" SETUP_TEST_CHECKOUT="$setup_checkout" run_setup ${option:+"$option"}
+    test "$(readlink "$dev_link")" = "$root/config/mise/dev.toml"
+    test "$(cat "$tmp/home/mise-install-profiles")" = dev
+    test "$(cat "$tmp/home/osv-scanner-calls")" = --version
+    check_successful_setup
 done
 
 # A failing mise scanner must stop setup even when a legacy executable is available.
@@ -313,6 +378,44 @@ grep -Fq 'Checking installed CLI tools failed.' "$tmp/setup.log"
 test "$(cat "$tmp/home/osv-scanner-calls")" = --version
 test ! -e "$tmp/home/legacy-osv-scanner-calls"
 unlink "$tmp/home/installed-hooks"
+
+# Uninstall recognizes links created by older setups via a checkout alias,
+# removes the managed dev link, and preserves a personal replacement.
+unlink "$tmp/home/.zshrc"
+ln -s "$tmp/checkout-alias/config/zsh/.zshrc" "$tmp/home/.zshrc"
+SETUP_TEST_CHECKOUT="$tmp/checkout-alias" run_uninstall
+test ! -L "$tmp/home/.zshrc"
+test ! -e "$tmp/home/.zshrc"
+test ! -L "$dev_link"
+test ! -e "$dev_link"
+test -f "$root/config/mise/dev.toml"
+check_local_mise_config
+printf '[tools]\nnode = "22"\n' > "$tmp/personal-dev.toml"
+cp "$tmp/personal-dev.toml" "$dev_link"
+run_uninstall
+cmp "$tmp/personal-dev.toml" "$dev_link"
+check_local_mise_config
+
+# Ordinary --force leaves a conflict alone. Explicit --dev rejects it unless
+# --force was also supplied, in which case the original is backed up.
+: > "$tmp/home/mise-install-profiles"
+SETUP_TEST_CODEX_HOME="$codex_home" run_setup --force
+test "$(cat "$tmp/home/mise-install-profiles")" = common
+cmp "$tmp/personal-dev.toml" "$dev_link"
+check_successful_setup
+: > "$tmp/home/mise-install-profiles"
+status=0
+run_setup --dev || status=$?
+test "$status" -ne 0
+grep -Fq "$dev_link" "$tmp/setup.log"
+cmp "$tmp/personal-dev.toml" "$dev_link"
+test ! -s "$tmp/home/mise-install-profiles"
+check_local_mise_config
+SETUP_TEST_CODEX_HOME="$codex_home" run_setup --force --dev
+test "$(readlink "$dev_link")" = "$root/config/mise/dev.toml"
+cmp "$tmp/personal-dev.toml" "$mise_fragments"/dev.toml.backup-*/original
+test "$(cat "$tmp/home/mise-install-profiles")" = dev
+check_successful_setup
 
 # A missing launcher must not trigger a reinstall over an existing tool.
 unlink "$tmp/home/bin/pre-commit"

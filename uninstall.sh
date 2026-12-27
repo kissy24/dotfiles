@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR=$(dirname "$0")
-REPO_ROOT=$(cd "$SCRIPT_DIR" && pwd)
+REPO_ROOT=$(cd -P -- "$SCRIPT_DIR" && pwd -P)
 
 # shellcheck source=scripts/lib/dotfiles.sh
 source "$REPO_ROOT/scripts/lib/dotfiles.sh"
@@ -25,6 +25,11 @@ esac
 
 remove_symlinks "${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/current" "$HOME"
 remove_symlinks "$REPO_ROOT" "$HOME"
+# Older setups recorded the logical checkout path in their symlinks.
+if logical_repo_root=$(cd -L -- "$SCRIPT_DIR" 2>/dev/null && pwd -L) &&
+    [ "$logical_repo_root" != "$REPO_ROOT" ] && [ "$logical_repo_root" -ef "$REPO_ROOT" ]; then
+    remove_symlinks "$logical_repo_root" "$HOME"
+fi
 "$REPO_ROOT/scripts/install-wsl-config.sh" remove
 
 echo "Uninstallation complete."

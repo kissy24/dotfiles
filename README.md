@@ -18,13 +18,19 @@
 ./setup.sh
 ```
 
-既存の設定をバックアップして置き換える場合は `./setup.sh --force` を使います。完了後にターミナルを再起動してください。
+初回は共通ツールを導入します。このリポジトリの開発に使う OSV-Scanner も導入するには `./setup.sh --dev` を実行してください。以後は `./setup.sh` だけで選択が引き継がれます。
+
+既存の設定をバックアップして置き換える場合は `./setup.sh --force` を使います。`--dev` と併用できます。完了後にターミナルを再起動してください。
+
+`--dev` は `${XDG_CONFIG_HOME:-$HOME/.config}/mise/conf.d/dev.toml` に管理リンクを作成します。同じディレクトリの `local.toml` は PC 固有の設定に使えます。このファイルは `setup.sh`、`pkgupd`、`uninstall.sh` の管理対象外です。
 
 ## 更新
 
 ```sh
 pkgupd
 ```
+
+共通ツールと、`--dev` で導入した開発ツールを更新します。`local.toml` で追加したツールは `mise upgrade --global --no-prune <tool>` で個別に更新できます。
 
 ## 解除
 

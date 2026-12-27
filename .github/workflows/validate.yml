@@ -5,12 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '37 0 1 * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -19,6 +21,7 @@ env:
 jobs:
   validate:
     name: Validate on ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -36,7 +39,7 @@ jobs:
           done
           ./tests/smoke-test.sh --before-setup
 
-      - name: Run initial setup and verify repeated forced setup without Homebrew
+      - name: Verify common setup, development opt-in, and repeated setup without Homebrew
         shell: bash
         run: |
           export PATH="$DOTFILES_SYSTEM_PATH"
@@ -53,18 +56,46 @@ jobs:
           fi
           export CODEX_HOME="$RUNNER_TEMP/dotfiles-codex"
           legacy="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles-lsp/native/current"
+          mise_fragments="${XDG_CONFIG_HOME:-$HOME/.config}/mise/conf.d"
           mkdir -p "$legacy"
+          mkdir -p "$mise_fragments"
           printf 'old LSP installation\n' > "$legacy/original"
+          cat > "$RUNNER_TEMP/personal-mise.toml" <<'TOML'
+          [tools]
+          copilot = "latest"
+          [tool_alias]
+          copilot = "aqua:github/copilot-cli"
+          TOML
+          cp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
+          assert_mise_tools_absent() {
+            "$HOME/.local/bin/mise" ls --global --installed --json | python3 -c '
+          import json, sys
+          tools = json.load(sys.stdin)
+          assert not (set(sys.argv[1:]) & set(tools)), tools
+          ' "$@"
+          }
           ./setup.sh
           test -x "$HOME/.local/bin/mise"
+          test ! -e "$mise_fragments/dev.toml"
+          test ! -L "$mise_fragments/dev.toml"
+          cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
+          assert_mise_tools_absent copilot osv-scanner
+          ./setup.sh --dev --force
+          test -L "$mise_fragments/dev.toml"
+          test "$mise_fragments/dev.toml" -ef "$PWD/config/mise/dev.toml"
+          cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
+          assert_mise_tools_absent copilot
           # shellcheck disable=SC1091
           source scripts/lib/dotfiles.sh
           activate_dotfiles_mise_path "$PWD"
-          ./setup.sh --force
           test ! -e "$CODEX_HOME"
           test ! -L "$CODEX_HOME"
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-first.json"
           ./setup.sh --force
+          test -L "$mise_fragments/dev.toml"
+          test "$mise_fragments/dev.toml" -ef "$PWD/config/mise/dev.toml"
+          cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
+          assert_mise_tools_absent copilot
           test ! -e "$CODEX_HOME"
           test ! -L "$CODEX_HOME"
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-second.json"
@@ -118,23 +149,30 @@ jobs:
         run: |
           export PATH="$DOTFILES_SYSTEM_PATH"
           export CODEX_HOME="$RUNNER_TEMP/dotfiles-codex"
+          # shellcheck disable=SC1091
+          source scripts/lib/dotfiles.sh
+          mise_fragments="${XDG_CONFIG_HOME:-$HOME/.config}/mise/conf.d"
+          scanner_executable=$(dotfiles_mise "$PWD" which osv-scanner)
           ./uninstall.sh
           test ! -L "$HOME/.zshrc"
           test ! -L "$HOME/.config/nvim"
           test ! -L "$HOME/.config/gh/config.yml"
           test ! -L "${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml"
+          test ! -e "$mise_fragments/dev.toml"
+          test ! -L "$mise_fragments/dev.toml"
+          cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
           test ! -e "$CODEX_HOME"
           test ! -L "$CODEX_HOME"
           test -x .git/hooks/pre-commit
           test -x "$HOME/.local/bin/mise"
-          # shellcheck disable=SC1091
-          source scripts/lib/dotfiles.sh
-          for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go osv-scanner; do
+          test -x "$scanner_executable"
+          for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go; do
             executable=$(dotfiles_mise "$PWD" which "$tool")
             test -x "$executable"
           done
 
   macos-casks:
+    if: github.event_name == 'schedule'
     name: Validate Casks on macos-15
     runs-on: macos-15
     timeout-minutes: 15

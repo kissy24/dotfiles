@@ -16,6 +16,7 @@ ln -s "$checkout/config/nvim" "$tmp/home/.config/nvim"
 cp "$root/bin/pkgupd" "$checkout/bin/pkgupd"
 cp "$root/scripts/lib/"*.sh "$checkout/scripts/lib/"
 cp "$root/config/mise/config.toml" "$checkout/config/mise/config.toml"
+cp "$root/config/mise/dev.toml" "$checkout/config/mise/dev.toml"
 cp "$root/packages/apt.txt" "$checkout/packages/apt.txt"
 printf '[tools]\nnode = "latest"\n[env]\nUNTRUSTED_PROJECT = "yes"\n' > "$tmp/project/mise.toml"
 ln -s "$checkout/bin/pkgupd" "$tmp/home/.local/bin/pkgupd"
@@ -49,6 +50,13 @@ if [ "$tool" = mise ] && [ "$*" != --version ]; then
     test "$PWD" = /
     test "$MISE_GLOBAL_CONFIG_FILE" -ef "$CHECKOUT/config/mise/config.toml"
     test "$MISE_CEILING_PATHS" = /
+    if [ "$*" = 'outdated --json' ] || [ "$1" = install ]; then
+        profile=common
+        if [ "${MISE_SYSTEM_CONFIG_FILE:-}" -ef "$CHECKOUT/config/mise/dev.toml" ]; then
+            profile=dev
+        fi
+        printf '%s\n' "$profile" >> "$PROFILE_LOG"
+    fi
 fi
 printf '%s\n' "$call" >> "$LOG"
 if [ "$call" = "$FAIL_AT" ]; then
@@ -71,9 +79,19 @@ if os.environ["CANDIDATES"] == "yes":
         "name": "node", "current": "23.0.0", "latest": "24.0.0",
         "source": {"type": "mise.toml", "path": os.environ["UNTRUSTED_CONFIG"]},
     }
+    outdated["copilot"] = {
+        "name": "copilot", "current": "1.0.0", "latest": "1.1.0",
+        "source": {"type": "mise.toml", "path": os.path.join(os.environ["XDG_CONFIG_HOME"], "mise/conf.d/local.toml")},
+    }
+if os.environ["TEST_DEV_UPDATES"] == "yes":
+    outdated["osv-scanner"] = {
+        "name": "osv-scanner", "current": "2.0.0", "latest": "2.1.0",
+        "source": {"type": "mise.toml", "path": os.path.join(os.environ["CHECKOUT"], "config/mise/dev.toml")},
+    }
 print(json.dumps(outdated))
 ' ;;
     'mise install --yes ripgrep@15.0.0') ;;
+    'mise install --yes ripgrep@15.0.0 osv-scanner@2.1.0') ;;
     'mise bin-paths') printf '%s\n' "$MOCK_BIN" ;;
     'mise which uv'|'mise which bun'|'mise which nvim')
         if [ "$2" = "$TEST_MISMATCH_TOOL" ]; then
@@ -138,6 +156,7 @@ cp "$tmp/bin/manager" "$tmp/bin/different-tool"
 
 run_fixture() {
     : > "$tmp/calls"
+    : > "$tmp/profiles"
     local cask_status='{"brew-cask":{"available":true,"packages":[]}}'
     env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" XDG_DATA_HOME="$tmp/data" BASH_ENV="$tmp/isolated-bash" \
         TEST_OS="${TEST_OS:-Linux}" FAIL_AT="${FAIL_AT:-}" LOG="$tmp/calls" BUN_PROJECT="$bun_project" \
@@ -145,7 +164,7 @@ run_fixture() {
         XDG_CONFIG_HOME="${TEST_CONFIG_HOME:-$tmp/home/.config}" TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         BUN_UPDATE_CHANGES="${BUN_UPDATE_CHANGES:-1}" \
         MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" CHECKOUT="$checkout" MOCK_BIN="$tmp/bin" \
-        UNTRUSTED_CONFIG="$tmp/project/mise.toml" \
+        UNTRUSTED_CONFIG="$tmp/project/mise.toml" PROFILE_LOG="$tmp/profiles" TEST_DEV_UPDATES="${DEV_UPDATES:-no}" \
         TEST_MISE_UPDATES="${MISE_UPDATES-yes}" APT_UPGRADES="${APT_UPGRADES-$'Listing...\ngit/jammy 2.0 amd64 [upgradable from: 1.0]\nunmanaged-apt/jammy 2.0 amd64 [upgradable from: 1.0]'}" \
         UV_UPGRADES="${UV_UPGRADES-$'pre-commit v4.7.0 [latest: 4.8.0]\nunmanaged-uv v1.0 [latest: 2.0]'}" \
         CASK_STATUS="${CASK_STATUS-$cask_status}" \
@@ -194,6 +213,64 @@ grep -Fq 'ripgrep' "$tmp/output"
 grep -Fq '14.0.0' "$tmp/output"
 grep -Fq '15.0.0' "$tmp/output"
 grep -Fxq 'node = "latest"' "$tmp/project/mise.toml"
+
+# A checkout may contain the development definitions even when the user has
+# not enabled them. An unrelated symlink at that location is also unselected.
+mise_fragments="$tmp/home/.config/mise/conf.d"
+mkdir -p "$mise_fragments"
+printf '[tools]\ncopilot = "latest"\n' > "$tmp/personal-mise.toml"
+cp "$tmp/personal-mise.toml" "$mise_fragments/local.toml"
+for selection in absent foreign; do
+    if [ "$selection" = foreign ]; then
+        ln -s "$tmp/personal-mise.toml" "$mise_fragments/dev.toml"
+    fi
+    DEV_UPDATES=yes run_pkgupd --mise-only <<< y
+    expect_calls "${mise_preview[@]}" "$mise_apply"
+    printf 'common\ncommon\n' | diff -u - "$tmp/profiles"
+    if grep -Eq '(^|[[:space:]])(copilot|osv-scanner|node)[[:space:]]' "$tmp/output"; then exit 1; fi
+done
+test "$(readlink "$mise_fragments/dev.toml")" = "$tmp/personal-mise.toml"
+unlink "$mise_fragments/dev.toml"
+
+# Only the checkout-managed link can add dev candidates. The preview excludes
+# personal and project tools and applies only the versions explicitly accepted.
+ln -s "$checkout/config/mise/dev.toml" "$mise_fragments/dev.toml"
+printf '\n' > "$tmp/empty-reply"
+for reply in /dev/null "$tmp/empty-reply"; do
+    DEV_UPDATES=yes run_pkgupd --mise-only < "$reply"
+    expect_calls "${mise_preview[@]}"
+    test "$(cat "$tmp/profiles")" = dev
+    grep -Fxq 'osv-scanner 2.0.0 -> 2.1.0' "$tmp/output"
+    if grep -Eq '(^|[[:space:]])(node|copilot)[[:space:]]' "$tmp/output"; then exit 1; fi
+done
+DEV_UPDATES=yes run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}" "$mise_apply osv-scanner@2.1.0"
+printf 'dev\ndev\n' | diff -u - "$tmp/profiles"
+cmp "$tmp/personal-mise.toml" "$mise_fragments/local.toml"
+grep -Fxq 'node = "latest"' "$tmp/project/mise.toml"
+
+# Withdraw the managed link while confirmation is open, then approve the
+# old preview. pkgupd must abort before applying the now-stale plan.
+approval="$tmp/approval"
+mkfifo "$approval"
+: > "$tmp/output"
+( DEV_UPDATES=yes run_pkgupd --mise-only < "$approval" || exit "$?" ) &
+update_pid=$!
+exec 9> "$approval"
+for _ in {1..100}; do
+    if grep -Fq '[y/N] ' "$tmp/output"; then break; fi
+    sleep 0.05
+done
+if grep -Fq '[y/N] ' "$tmp/output"; then
+    unlink "$mise_fragments/dev.toml"
+    printf 'y\n' >&9
+fi
+exec 9>&-
+status=0
+wait "$update_pid" || status=$?
+test "$status" -eq 1
+expect_calls "${mise_preview[@]}"
+grep -Fq '確認中に mise の開発用設定が切り替わった' "$tmp/output"
 
 status=0
 run_pkgupd --homebrew-only < /dev/null || status=$?
