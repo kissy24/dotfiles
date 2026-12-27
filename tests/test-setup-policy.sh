@@ -23,6 +23,8 @@ fi
 test "$PWD" = /
 test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/config/mise/config.toml"
 test "$MISE_CEILING_PATHS" = /
+test "$MISE_CONFIG_DIR" = /dev/null
+test "$MISE_SYSTEM_CONFIG_DIR" = /dev/null
 printf '%s\n' "$*" >> "$TEST_MISE_CALLS"
 case "$1" in
     install)
@@ -30,6 +32,9 @@ case "$1" in
         profile=common
         if [ "${MISE_SYSTEM_CONFIG_FILE:-}" -ef "$FIXTURE_ROOT/config/mise/dev.toml" ]; then
             profile=dev
+        fi
+        if [ -f "$MISE_SYSTEM_CONFIG_FILE" ] && grep -iq copilot "$MISE_SYSTEM_CONFIG_FILE"; then
+            exit 97
         fi
         printf '%s\n' "$profile" >> "$HOME/mise-install-profiles"
         exit "$TEST_MISE_INSTALL_STATUS" ;;
@@ -94,11 +99,8 @@ exit "$OSV_SCANNER_VERSION_STATUS"
 OSV
 cat > "$tmp/managed-bin/copilot" <<'COPILOT'
 #!/bin/sh
-set -eu
-[ "$#" -eq 1 ]
-[ "$1" = --version ]
-[ "$COPILOT_AUTO_UPDATE" = false ]
-printf '%s\n' "$1" >> "$HOME/copilot-calls"
+echo called >> "$HOME/copilot-calls"
+exit 97
 COPILOT
 cat > "$tmp/bin/osv-scanner" <<'OSV'
 #!/bin/sh
@@ -116,7 +118,9 @@ run_setup() (
         XDG_STATE_HOME="$tmp/state" CODEX_HOME="${SETUP_TEST_CODEX_HOME:-}" \
         GITHUB_TOKEN=test GH_TOKEN=test APT_CALLS="$tmp/apt-calls" APT_STATUS="${APT_STATUS:-0}" \
         TEST_MISSING_APT_PACKAGE="${TEST_MISSING_APT_PACKAGE:-}" \
-        MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" TEST_MISE_INSTALL_STATUS="${MISE_INSTALL_STATUS:-0}" \
+        MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" MISE_CONFIG_DIR="$tmp/unmanaged/mise" \
+        MISE_SYSTEM_CONFIG_FILE="$tmp/unmanaged/mise/conf.d/local.toml" \
+        TEST_MISE_INSTALL_STATUS="${MISE_INSTALL_STATUS:-0}" \
         MANAGED_BIN="$tmp/managed-bin" TEST_MISE_CALLS="$tmp/mise-calls" \
         TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         UV_INSTALL_CALLS="$tmp/uv-install-calls" PRE_COMMIT_FIXTURE="$tmp/pre-commit" \
@@ -318,13 +322,14 @@ mise_fragments="$tmp/unmanaged/mise/conf.d"
 mkdir -p "$mise_fragments"
 dev_link="$mise_fragments/dev.toml"
 local_config="$mise_fragments/local.toml"
-printf '[tools]\nruff = "latest"\n' > "$tmp/personal-local.toml"
+printf '[tools]\ncopilot = "latest"\n' > "$tmp/personal-local.toml"
 cp "$tmp/personal-local.toml" "$local_config"
 
 check_local_mise_config() {
     cmp "$tmp/personal-local.toml" "$local_config"
     test ! -L "$local_config"
     test -z "$(find "$mise_fragments" -name 'local.toml.backup-*' -print)"
+    test ! -e "$tmp/home/copilot-calls"
 }
 
 check_successful_setup() {
@@ -348,7 +353,6 @@ for option in '' --force; do
     test ! -e "$tmp/home/.config/mise/conf.d/dev.toml"
     test "$(cat "$tmp/home/mise-install-profiles")" = common
     test ! -e "$tmp/home/osv-scanner-calls"
-    test ! -e "$tmp/home/copilot-calls"
     check_successful_setup
 done
 
@@ -356,14 +360,12 @@ done
 for option in --dev '' --force; do
     : > "$tmp/home/mise-install-profiles"
     : > "$tmp/home/osv-scanner-calls"
-    : > "$tmp/home/copilot-calls"
     setup_checkout="$root"
     if [ "$option" = --dev ]; then setup_checkout="$tmp/checkout-alias"; fi
     SETUP_TEST_CODEX_HOME="$codex_home" SETUP_TEST_CHECKOUT="$setup_checkout" run_setup ${option:+"$option"}
     test "$(readlink "$dev_link")" = "$root/config/mise/dev.toml"
     test "$(cat "$tmp/home/mise-install-profiles")" = dev
     test "$(cat "$tmp/home/osv-scanner-calls")" = --version
-    test "$(cat "$tmp/home/copilot-calls")" = --version
     check_successful_setup
 done
 

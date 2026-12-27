@@ -1,14 +1,7 @@
-[tools]
-copilot = "latest"
-
 [tools.osv-scanner]
 version = "latest"
 slsa_signer_identity = "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0"
 slsa_signer_issuer = "https://token.actions.githubusercontent.com"
 
 [tool_alias]
-copilot = "aqua:github/copilot-cli"
 osv-scanner = "aqua:google/osv-scanner"
-
-[env]
-COPILOT_AUTO_UPDATE = "false"

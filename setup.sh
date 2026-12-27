@@ -13,7 +13,7 @@ usage() {
     cat <<'EOF'
 Usage: ./setup.sh [--dev] [--force]
 
-  --dev      Enable the optional OSV-Scanner and GitHub Copilot CLI tools
+  --dev      Enable tools for developing these dotfiles
   --force    Back up and replace existing dotfiles instead of skipping them
   --help     Show this help
 EOF
@@ -199,8 +199,6 @@ executable=$(dotfiles_mise "$REPO_ROOT" which go)
 if [ -n "$mise_dev_config" ]; then
     executable=$(dotfiles_mise_with_dev_config "$REPO_ROOT" "$mise_dev_config" which osv-scanner)
     "$executable" --version
-    executable=$(dotfiles_mise_with_dev_config "$REPO_ROOT" "$mise_dev_config" which copilot)
-    COPILOT_AUTO_UPDATE=false "$executable" --version
 fi
 
 if [ "$mise_config_linked" -eq 1 ]; then

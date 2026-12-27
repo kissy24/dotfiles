@@ -90,11 +90,7 @@ mise_config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 case "$mise_config_home" in /*) ;; *) mise_config_home="$HOME/.config" ;; esac
 dev_link="$mise_config_home/mise/conf.d/dev.toml"
 if [ -L "$dev_link" ] && [ "$dev_link" -ef "$repo_root/config/mise/dev.toml" ]; then
-    for tool in copilot osv-scanner; do
-        test "$(command -v "$tool")" -ef "$(mise which "$tool")"
-    done
-    test "$(env -u COPILOT_AUTO_UPDATE mise exec -- printenv COPILOT_AUTO_UPDATE)" = false
-    mise exec -- copilot --version >/dev/null
+    test "$(command -v osv-scanner)" -ef "$(mise which osv-scanner)"
     osv-scanner --version >/dev/null
 fi
 
@@ -168,9 +164,15 @@ bun -e '
     import lazygit from "./config/lazygit/config.yml";
     import mise from "./config/mise/config.toml";
     import miseDev from "./config/mise/dev.toml";
-    for (const tool of ["copilot", "osv-scanner"]) {
-        assert.ok(!Object.hasOwn(mise.tools, tool));
-        assert.ok(Object.hasOwn(miseDev.tools, tool));
+    assert.ok(!Object.hasOwn(mise.tools, "copilot"));
+    assert.ok(!Object.hasOwn(mise.tool_alias, "copilot"));
+    assert.ok(!Object.hasOwn(mise.tools, "osv-scanner"));
+    assert.ok(Object.hasOwn(miseDev.tools, "osv-scanner"));
+    assert.ok(Object.hasOwn(miseDev.tool_alias, "osv-scanner"));
+    assert.ok(!Object.hasOwn(miseDev.tools, "copilot"));
+    assert.ok(!Object.hasOwn(miseDev.tool_alias, "copilot"));
+    for (const profile of [mise, miseDev]) {
+        assert.ok(!Object.hasOwn(profile.env ?? {}, "COPILOT_AUTO_UPDATE"));
     }
     for (const cask of ["rio", "font-udev-gothic-nf"]) {
         assert.equal(mise.bootstrap.packages["brew-cask:" + cask].os, "macos");

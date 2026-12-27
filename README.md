@@ -18,7 +18,7 @@
 ./setup.sh
 ```
 
-初回は共通ツールを導入します。Copilot CLI と OSV-Scanner も使う場合は `./setup.sh --dev` を実行してください。以後は `./setup.sh` だけで選択が引き継がれます。
+初回は共通ツールを導入します。このリポジトリの開発に使う OSV-Scanner も導入するには `./setup.sh --dev` を実行してください。以後は `./setup.sh` だけで選択が引き継がれます。
 
 既存の設定をバックアップして置き換える場合は `./setup.sh --force` を使います。`--dev` と併用できます。完了後にターミナルを再起動してください。
 
@@ -30,7 +30,7 @@
 pkgupd
 ```
 
-共通ツールと、`--dev` で導入した開発ツールを更新します。Copilot CLI 本体と公式プラグインの自動更新は `COPILOT_AUTO_UPDATE=false` で停止しています。
+共通ツールと、`--dev` で導入した開発ツールを更新します。`local.toml` で追加したツールは `mise upgrade --global --no-prune <tool>` で個別に更新できます。
 
 ## 解除
 

@@ -19,7 +19,7 @@ printf '  - uses: example/action@deadbeef\n' > "$repo/.github/workflows/test.yml
     done
     printf '"brew-cask:rio" = { os = "macos" }\n'
 } > "$repo/config/mise/config.toml"
-printf '[tool_alias]\ncopilot = "aqua:example/dev-cli"\n' > "$repo/config/mise/dev.toml"
+printf '[tool_alias]\nosv-scanner = "aqua:example/dev-cli"\n' > "$repo/config/mise/dev.toml"
 cat > "$tmp/bin/curl" <<'CURL'
 #!/bin/bash
 url=${!#}

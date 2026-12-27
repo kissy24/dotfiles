@@ -79,20 +79,19 @@ if os.environ["CANDIDATES"] == "yes":
         "name": "node", "current": "23.0.0", "latest": "24.0.0",
         "source": {"type": "mise.toml", "path": os.environ["UNTRUSTED_CONFIG"]},
     }
-    outdated["ruff"] = {
-        "name": "ruff", "current": "0.14.0", "latest": "0.14.1",
+    outdated["copilot"] = {
+        "name": "copilot", "current": "1.0.0", "latest": "1.1.0",
         "source": {"type": "mise.toml", "path": os.path.join(os.environ["XDG_CONFIG_HOME"], "mise/conf.d/local.toml")},
     }
 if os.environ["TEST_DEV_UPDATES"] == "yes":
-    for name, current, latest in (("copilot", "1.0.0", "1.1.0"), ("osv-scanner", "2.0.0", "2.1.0")):
-        outdated[name] = {
-            "name": name, "current": current, "latest": latest,
-            "source": {"type": "mise.toml", "path": os.path.join(os.environ["CHECKOUT"], "config/mise/dev.toml")},
-        }
+    outdated["osv-scanner"] = {
+        "name": "osv-scanner", "current": "2.0.0", "latest": "2.1.0",
+        "source": {"type": "mise.toml", "path": os.path.join(os.environ["CHECKOUT"], "config/mise/dev.toml")},
+    }
 print(json.dumps(outdated))
 ' ;;
     'mise install --yes ripgrep@15.0.0') ;;
-    'mise install --yes ripgrep@15.0.0 copilot@1.1.0 osv-scanner@2.1.0') ;;
+    'mise install --yes ripgrep@15.0.0 osv-scanner@2.1.0') ;;
     'mise bin-paths') printf '%s\n' "$MOCK_BIN" ;;
     'mise which uv'|'mise which bun'|'mise which nvim')
         if [ "$2" = "$TEST_MISMATCH_TOOL" ]; then
@@ -219,7 +218,7 @@ grep -Fxq 'node = "latest"' "$tmp/project/mise.toml"
 # not enabled them. An unrelated symlink at that location is also unselected.
 mise_fragments="$tmp/home/.config/mise/conf.d"
 mkdir -p "$mise_fragments"
-printf '[tools]\nruff = "latest"\n' > "$tmp/personal-mise.toml"
+printf '[tools]\ncopilot = "latest"\n' > "$tmp/personal-mise.toml"
 cp "$tmp/personal-mise.toml" "$mise_fragments/local.toml"
 for selection in absent foreign; do
     if [ "$selection" = foreign ]; then
@@ -228,7 +227,7 @@ for selection in absent foreign; do
     DEV_UPDATES=yes run_pkgupd --mise-only <<< y
     expect_calls "${mise_preview[@]}" "$mise_apply"
     printf 'common\ncommon\n' | diff -u - "$tmp/profiles"
-    if grep -Eq '(^|[[:space:]])(copilot|osv-scanner|node|ruff)[[:space:]]' "$tmp/output"; then exit 1; fi
+    if grep -Eq '(^|[[:space:]])(copilot|osv-scanner|node)[[:space:]]' "$tmp/output"; then exit 1; fi
 done
 test "$(readlink "$mise_fragments/dev.toml")" = "$tmp/personal-mise.toml"
 unlink "$mise_fragments/dev.toml"
@@ -241,12 +240,11 @@ for reply in /dev/null "$tmp/empty-reply"; do
     DEV_UPDATES=yes run_pkgupd --mise-only < "$reply"
     expect_calls "${mise_preview[@]}"
     test "$(cat "$tmp/profiles")" = dev
-    grep -Fxq 'copilot 1.0.0 -> 1.1.0' "$tmp/output"
     grep -Fxq 'osv-scanner 2.0.0 -> 2.1.0' "$tmp/output"
-    if grep -Eq '(^|[[:space:]])(node|ruff)[[:space:]]' "$tmp/output"; then exit 1; fi
+    if grep -Eq '(^|[[:space:]])(node|copilot)[[:space:]]' "$tmp/output"; then exit 1; fi
 done
 DEV_UPDATES=yes run_pkgupd --mise-only <<< y
-expect_calls "${mise_preview[@]}" "$mise_apply copilot@1.1.0 osv-scanner@2.1.0"
+expect_calls "${mise_preview[@]}" "$mise_apply osv-scanner@2.1.0"
 printf 'dev\ndev\n' | diff -u - "$tmp/profiles"
 cmp "$tmp/personal-mise.toml" "$mise_fragments/local.toml"
 grep -Fxq 'node = "latest"' "$tmp/project/mise.toml"

@@ -57,22 +57,31 @@ jobs:
           mkdir -p "$legacy"
           mkdir -p "$mise_fragments"
           printf 'old LSP installation\n' > "$legacy/original"
-          printf '[env]\nDOTFILES_SMOKE_LOCAL = "keep"\n' > "$RUNNER_TEMP/personal-mise.toml"
+          cat > "$RUNNER_TEMP/personal-mise.toml" <<'TOML'
+          [tools]
+          copilot = "latest"
+          [tool_alias]
+          copilot = "aqua:github/copilot-cli"
+          TOML
           cp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
+          assert_mise_tools_absent() {
+            "$HOME/.local/bin/mise" ls --global --installed --json | python3 -c '
+          import json, sys
+          tools = json.load(sys.stdin)
+          assert not (set(sys.argv[1:]) & set(tools)), tools
+          ' "$@"
+          }
           ./setup.sh
           test -x "$HOME/.local/bin/mise"
           test ! -e "$mise_fragments/dev.toml"
           test ! -L "$mise_fragments/dev.toml"
           cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
-          "$HOME/.local/bin/mise" ls --global --installed --json | python3 -c '
-          import json, sys
-          tools = json.load(sys.stdin)
-          assert not ({"copilot", "osv-scanner"} & set(tools)), tools
-          '
+          assert_mise_tools_absent copilot osv-scanner
           ./setup.sh --dev --force
           test -L "$mise_fragments/dev.toml"
           test "$mise_fragments/dev.toml" -ef "$PWD/config/mise/dev.toml"
           cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
+          assert_mise_tools_absent copilot
           # shellcheck disable=SC1091
           source scripts/lib/dotfiles.sh
           activate_dotfiles_mise_path "$PWD"
@@ -83,6 +92,7 @@ jobs:
           test -L "$mise_fragments/dev.toml"
           test "$mise_fragments/dev.toml" -ef "$PWD/config/mise/dev.toml"
           cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
+          assert_mise_tools_absent copilot
           test ! -e "$CODEX_HOME"
           test ! -L "$CODEX_HOME"
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-second.json"
@@ -139,7 +149,6 @@ jobs:
           # shellcheck disable=SC1091
           source scripts/lib/dotfiles.sh
           mise_fragments="${XDG_CONFIG_HOME:-$HOME/.config}/mise/conf.d"
-          copilot_executable=$(dotfiles_mise "$PWD" which copilot)
           scanner_executable=$(dotfiles_mise "$PWD" which osv-scanner)
           ./uninstall.sh
           test ! -L "$HOME/.zshrc"
@@ -153,7 +162,6 @@ jobs:
           test ! -L "$CODEX_HOME"
           test -x .git/hooks/pre-commit
           test -x "$HOME/.local/bin/mise"
-          test -x "$copilot_executable"
           test -x "$scanner_executable"
           for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go; do
             executable=$(dotfiles_mise "$PWD" which "$tool")
