@@ -105,9 +105,21 @@ migrate_service_directory() (
     echo "- Migrated legacy directory link: $dest (original: $backup)"
 )
 
+apply_mise_dotfile() {
+    local repo_root=$1 target_home=$2 dest=$3 src=$4 status=0
+    HOME="$target_home" dotfiles_mise_config "$repo_root" "$repo_root/dotfiles.toml" '' dot apply "$dest" || status=$?
+    if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
+        [ "$status" -ne 0 ] || return 0
+        rm "$dest" || return "$status"
+    fi
+    echo "Error: mise failed to deploy the expected link at $dest." >&2
+    [ "$status" -ne 0 ] || status=1
+    return "$status"
+}
+
 create_symlinks() {
     local repo_root=$1 target_home=$2 force=$3 legacy_root=${4:-} scope=${5:-all}
-    local path source_path src dest parent link backup link_home link_path replace
+    local path source_path src dest parent link backup link_home link_path replace status
 
     echo "Creating symlinks..."
     while read -r path source_path; do
@@ -129,7 +141,7 @@ create_symlinks() {
         case "$path" in
             .config/gh/config.yml|.config/lazygit/config.yml)
                 parent=${path%/*}
-                if ! has_symlink_parent "$target_home" "$parent"; then
+                if [ ! -L "$target_home" ] && ! has_symlink_parent "$target_home" "$parent"; then
                     migrate_service_directory "$repo_root" "$target_home/$parent" "$src" "$parent" checkout || return
                     if [ -n "$legacy_root" ]; then
                         migrate_service_directory "$legacy_root" "$target_home/$parent" "$src" "$parent" snapshot || return
@@ -146,6 +158,7 @@ create_symlinks() {
             link=$(readlink "$dest") || return
         fi
         [ "$link" != "$src" ] || { echo "- Link already exists: $dest"; continue; }
+        mkdir -p "$(dirname "$dest")" || return
         backup=''
         if [ -e "$dest" ] || [ -L "$dest" ]; then
             replace=$force
@@ -163,13 +176,23 @@ create_symlinks() {
             backup=$(move_to_backup "$dest") || return
             echo "- Backed up: $dest -> $backup"
         fi
-        mkdir -p "$(dirname "$dest")" || return
         echo "- Creating link: $dest -> $src"
-        if ! ln -s "$src" "$dest"; then
-            if [ -n "$backup" ] && [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
-                mv "$backup" "$dest" && rmdir "${backup%/*}"
+        status=0
+        if [ "$scope" = other ]; then
+            apply_mise_dotfile "$repo_root" "$target_home" "$dest" "$src" || status=$?
+        else
+            ln -s "$src" "$dest" || status=$?
+        fi
+        if [ "$status" -ne 0 ]; then
+            if [ -n "$backup" ]; then
+                if [ ! -e "$dest" ] && [ ! -L "$dest" ] && mv "$backup" "$dest"; then
+                    rmdir "${backup%/*}" || return "$status"
+                else
+                    printf 'Error: Could not restore %s automatically. The original is at %s.\n' "$dest" "$backup" >&2
+                    printf "Move any existing entry aside before restoring the original with \`mv %q %q\`.\n" "$backup" "$dest" >&2
+                fi
             fi
-            return 1
+            return "$status"
         fi
     done < <(managed_dotfile_links)
 }
@@ -298,18 +321,28 @@ clear_mise_environment() {
     unset "${!__MISE_@}"
 }
 
-# Keep package operations independent of the caller's project and user/system mise config.
-dotfiles_mise_with_dev_config() (
-    local repo_root=$1 dev_config=$2 binary
-    shift 2
+# Keep mise operations independent of the caller's project and user/system configuration.
+dotfiles_mise_config() (
+    local repo_root=$1 global_config=$2 system_config=$3 binary
+    shift 3
+    if [[ $global_config != /* || ( -n "$system_config" && $system_config != /* ) ]]; then
+        echo "Error: Expected absolute mise config paths for $repo_root." >&2
+        return 1
+    fi
     binary=$(find_mise) || { echo "Error: Standalone mise was not found. Run ./setup.sh." >&2; return 1; }
     clear_mise_environment
     cd / || return
     export MISE_CEILING_PATHS=/ MISE_CONFIG_DIR=/dev/null MISE_SYSTEM_CONFIG_DIR=/dev/null
-    export MISE_GLOBAL_CONFIG_FILE="$repo_root/config/mise/config.toml"
-    export MISE_SYSTEM_CONFIG_FILE="${dev_config:-/dev/null/config.toml}"
+    export MISE_GLOBAL_CONFIG_FILE="$global_config"
+    export MISE_SYSTEM_CONFIG_FILE="${system_config:-/dev/null/config.toml}"
     "$binary" "$@"
 )
+
+dotfiles_mise_with_dev_config() {
+    local repo_root=$1 dev_config=$2
+    shift 2
+    dotfiles_mise_config "$repo_root" "$repo_root/config/mise/config.toml" "$dev_config" "$@"
+}
 
 dotfiles_mise() {
     local repo_root=$1 dev_config

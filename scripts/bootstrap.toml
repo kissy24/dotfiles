@@ -1,0 +1,5 @@
+[settings]
+auto_install = false
+
+[tasks.bootstrap]
+run = 'exec /bin/bash "$DOTFILES_BOOTSTRAP_SCRIPT" "$DOTFILES_BOOTSTRAP_FORCE"'

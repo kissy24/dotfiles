@@ -8,7 +8,9 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'cat "$tmp/setup.log" >&2' ERR
 root="$tmp/checkout"
 mkdir -p "$tmp/bin" "$tmp/home" "$tmp/project" "$tmp/managed-bin" "$root"
-cp -R "$source_root/"{setup.sh,uninstall.sh,scripts,config,packages,bin} "$root/"
+cp -R "$source_root/"{setup.sh,uninstall.sh,dotfiles.toml,scripts,config,packages,bin} "$root/"
+cp "$source_root/tests/fixtures/mise-dot-apply.sh" "$tmp/mise-dot-apply"
+chmod +x "$tmp/mise-dot-apply"
 ln -s "$root" "$tmp/checkout-alias"
 printf '[tools]\nnode = "latest"\n[env]\nUNTRUSTED_PROJECT = "yes"\n' > "$tmp/project/mise.toml"
 
@@ -16,19 +18,30 @@ cat > "$tmp/bin/mise" <<'MISE'
 #!/bin/bash
 set -eu
 test -z "${GITHUB_TOKEN+x}${GH_TOKEN+x}"
+printf '%s\n' "$*" >> "$TEST_MISE_CALLS"
 if [ "$*" = --version ]; then
     echo '2026.12.18 linux-x64 (2026-12-25)'
     exit 0
 fi
 test "$PWD" = /
-test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/config/mise/config.toml"
 test "$MISE_CEILING_PATHS" = /
 test "$MISE_CONFIG_DIR" = /dev/null
 test "$MISE_SYSTEM_CONFIG_DIR" = /dev/null
-printf '%s\n' "$*" >> "$TEST_MISE_CALLS"
 case "$1" in
-    install)
-        test "$#" -eq 1
+    dot) exec "$TEST_MISE_DOT" "$@" ;;
+esac
+if [ "$*" = 'bootstrap --only task' ]; then
+    test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/scripts/bootstrap.toml"
+    test "$MISE_SYSTEM_CONFIG_FILE" = /dev/null/config.toml
+    test "$DOTFILES_BOOTSTRAP_SCRIPT" -ef "$FIXTURE_ROOT/scripts/bootstrap.sh"
+    test "${TEST_MISE_TASK_STATUS}" -eq 0 || exit "$TEST_MISE_TASK_STATUS"
+    cd "$HOME"
+    exec /bin/bash "$DOTFILES_BOOTSTRAP_SCRIPT" "$DOTFILES_BOOTSTRAP_FORCE"
+fi
+test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/config/mise/config.toml"
+case "$1" in
+    bootstrap)
+        test "$*" = 'bootstrap --only tools'
         profile=common
         if [ "${MISE_SYSTEM_CONFIG_FILE:-}" -ef "$FIXTURE_ROOT/config/mise/dev.toml" ]; then
             profile=dev
@@ -121,6 +134,8 @@ run_setup() (
         MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" MISE_CONFIG_DIR="$tmp/unmanaged/mise" \
         MISE_SYSTEM_CONFIG_FILE="$tmp/unmanaged/mise/conf.d/local.toml" \
         TEST_MISE_INSTALL_STATUS="${MISE_INSTALL_STATUS:-0}" \
+        TEST_MISE_TASK_STATUS="${MISE_TASK_STATUS:-0}" TEST_MISE_DOT="$tmp/mise-dot-apply" \
+        DOTFILES_TEST_CHECKOUT="$root" DOTFILES_TEST_LINKS="$source_root/tests/fixtures/dotfile-links.txt" \
         MANAGED_BIN="$tmp/managed-bin" TEST_MISE_CALLS="$tmp/mise-calls" \
         TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         UV_INSTALL_CALLS="$tmp/uv-install-calls" PRE_COMMIT_FIXTURE="$tmp/pre-commit" \
@@ -136,6 +151,32 @@ run_uninstall() (
         XDG_STATE_HOME="$tmp/state" WSL_CONFIG_DEST="$tmp/.wslconfig" DOTFILES_TEST_WSL=1 \
         "${SETUP_TEST_CHECKOUT:-$root}/uninstall.sh" > "$tmp/setup.log" 2>&1
 )
+
+# A stale dotfile mapping must stop setup before even a requested force replacement.
+cp "$root/dotfiles.toml" "$tmp/generated-dotfiles.toml"
+sed 's|^"~/\.zshrc" = "config/zsh/\.zshrc"$|"~/.zshrc" = "config/zsh/.zshenv"|' \
+    "$tmp/generated-dotfiles.toml" > "$root/dotfiles.toml"
+grep -Fxq '"~/.zshrc" = "config/zsh/.zshenv"' "$root/dotfiles.toml"
+backup_dir="$tmp/home/.zshrc.backup-existing"
+mkdir "$backup_dir"
+printf 'previous shell settings\n' > "$backup_dir/original"
+printf 'personal shell settings\n' > "$tmp/home/.zshrc"
+status=0
+TEST_MISSING_APT_PACKAGE=git run_setup --force || status=$?
+test "$status" -eq 1
+grep -Fq 'dotfiles.toml is missing or out of date' "$tmp/setup.log"
+grep -Fq 'bash scripts/generate-mise.sh dotfiles > dotfiles.toml' "$tmp/setup.log"
+test ! -e "$tmp/apt-calls"
+test ! -e "$tmp/mise-calls"
+test ! -e "$tmp/unmanaged"
+test ! -L "$tmp/home/.zshrc"
+cmp "$tmp/home/.zshrc" <(printf 'personal shell settings\n')
+cmp "$backup_dir/original" <(printf 'previous shell settings\n')
+test "$(find "$tmp/home" -name '*.backup-*' -print)" = "$backup_dir"
+mv "$tmp/generated-dotfiles.toml" "$root/dotfiles.toml"
+unlink "$tmp/home/.zshrc"
+unlink "$backup_dir/original"
+rmdir "$backup_dir"
 
 # A tampered initial download must never be published or executed.
 mv "$tmp/bin/mise" "$tmp/mise-fixture"
@@ -194,6 +235,18 @@ test "$status" -eq 1
 grep -Fq 'bun did not resolve to the checkout-managed mise tool' "$tmp/setup.log"
 test ! -e "$tmp/data/dotfiles-lsp"
 test ! -L "$tmp/home/.zshrc"
+
+# A failed task launch stops after dotfile deployment and before post-setup work.
+status=0
+MISE_TASK_STATUS=47 run_setup || status=$?
+test "$status" -eq 47
+grep -Fq 'Running the mise bootstrap task failed.' "$tmp/setup.log"
+test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
+test ! -e "$tmp/.wslconfig"
+test ! -e "$tmp/data/dotfiles-lsp"
+test ! -e "$tmp/home/.cache/dotfiles"
+test ! -e "$tmp/home/installed-hooks"
+run_uninstall
 
 # An existing brew on PATH never gets invoked.
 cat > "$tmp/bin/brew" <<'BREW'

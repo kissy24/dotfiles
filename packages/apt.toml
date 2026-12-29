@@ -1,0 +1,10 @@
+# Regenerate with: bash scripts/generate-mise.sh apt > packages/apt.toml
+[bootstrap.packages]
+"apt:build-essential" = "latest"
+"apt:procps" = "latest"
+"apt:python3" = "latest"
+"apt:curl" = "latest"
+"apt:file" = "latest"
+"apt:git" = "latest"
+"apt:unzip" = "latest"
+"apt:zsh" = "latest"

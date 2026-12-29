@@ -7,9 +7,12 @@ source "$(dirname "$0")/clear-git-env.sh"
 case "$#:${1-}" in
     0:|1:--before-setup)
         echo "Checking configuration deployment, setup prerequisites, and dependency lifecycle..."
+        bash scripts/generate-mise.sh dotfiles | cmp - dotfiles.toml
+        bash scripts/generate-mise.sh apt | cmp - packages/apt.toml
         ./tests/test-pkgupd.sh
         ./tests/test-plugin-restore.sh
         ./tests/test-dotfile-links.sh
+        bash tests/test-mise-dotfiles.sh
         ./tests/test-wsl-config.sh
         ./tests/test-config-deployment.sh
         PYTHONDONTWRITEBYTECODE=1 python3 tests/test_config_parent_links.py
@@ -20,6 +23,27 @@ case "$#:${1-}" in
     1:--after-setup) ;;
     *) echo "Usage: $0 [--before-setup|--after-setup]" >&2; exit 2 ;;
 esac
+
+echo "Checking isolated dotfile deployment with mise..."
+bash tests/test-mise-dotfiles.sh --real-mise "$(command -v mise)"
+
+if [ "$(uname -s)" = Linux ]; then
+    echo "Checking Ubuntu prerequisites with mise..."
+    (
+        # shellcheck source=scripts/lib/dotfiles.sh
+        source scripts/lib/dotfiles.sh
+        dotfiles_mise_config "$PWD" "$PWD/packages/apt.toml" '' bootstrap packages status --json
+    ) | python3 -c '
+import json
+from pathlib import Path
+import sys
+
+expected = {line.partition("#")[0].strip() for line in Path(sys.argv[1]).read_text().splitlines()} - {""}
+manager = json.load(sys.stdin)["apt"]
+states = {entry["package"]: entry["state"] for entry in manager["packages"]}
+assert manager["available"] and states == dict.fromkeys(expected, "installed"), states
+' packages/apt.txt
+fi
 
 TMP_ROOT=$(mktemp -d /tmp/dotfiles-smoke.XXXXXX)
 HERDR_SESSION_NAME="dotfiles-smoke-$$"
