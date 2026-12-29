@@ -17,23 +17,7 @@ backup_path() {
     echo "- Backed up: $dest -> $backup"
 }
 
-# Each row gives the home destination followed by its checkout source.
-managed_dotfile_links() {
-    cat <<'EOF'
-.zshrc config/zsh/.zshrc
-.zshenv config/zsh/.zshenv
-.local/bin/pkgupd bin/pkgupd
-.config/herdr/config.toml config/herdr/config.toml
-.config/nvim config/nvim
-.config/rio/config.toml config/rio/config.toml
-.config/lazygit/config.yml config/lazygit/config.yml
-.config/gh/config.yml config/gh/config.yml
-.config/mise/config.toml config/mise/config.toml
-.config/mise/conf.d/dev.toml config/mise/dev.toml
-EOF
-}
-
-# mise follows XDG_CONFIG_HOME. Keep the other links at their existing paths.
+# Use the XDG location for mise's global configuration.
 mise_config_home() {
     case "${XDG_CONFIG_HOME:-}" in
         /*) printf '%s\n' "${XDG_CONFIG_HOME%/}" ;;
@@ -41,7 +25,7 @@ mise_config_home() {
     esac
 }
 
-# Do not mutate a managed leaf through a symlinked parent inside the target home.
+# Check for symlinked parents below the base directory.
 has_symlink_parent() {
     local target_home=$1 path=$2 parent
     parent=${path%/*}
@@ -61,185 +45,10 @@ managed_mise_dev_config() {
     local repo_root=$1 target_home=$2 config_home link_path=mise/conf.d/dev.toml
     local source="$repo_root/config/mise/dev.toml"
     config_home=$(mise_config_home "$target_home") || return
-    if [ ! -L "$config_home" ] && ! has_symlink_parent "$config_home" "$link_path" &&
-        [ -f "$source" ] && [ -L "$config_home/$link_path" ] &&
+    if [ -f "$source" ] && [ -L "$config_home/$link_path" ] &&
         [ "$(readlink "$config_home/$link_path")" = "$source" ]; then
         printf '%s\n' "$source"
     fi
-}
-
-migrate_service_directory() (
-    local old_root=$1 dest=$2 src=$3 path=$4 kind=$5 stage backup
-    local old_dir="$old_root/$path"
-    [ -L "$dest" ] && [ "$(readlink "$dest")" = "$old_dir" ] || return 0
-    if [ -L "$old_root/.config" ] || [ -L "$old_dir" ] ||
-        { [ -e "$old_dir" ] && [ ! -d "$old_dir" ]; }; then
-        echo "- Skipping unexpected legacy directory: $old_dir" >&2
-        return 0
-    fi
-    if [ "$kind" = checkout ] && { [ -e "$old_dir/config.yml" ] || [ -L "$old_dir/config.yml" ]; }; then
-        echo "Warning: Keeping $dest because $old_dir/config.yml contains local configuration." >&2
-        return 0
-    fi
-    if [ -d "$old_dir" ] && ! python3 -I "$(dirname "${BASH_SOURCE[0]}")/../migrate-config.py" --check-service "$old_dir"; then
-        echo "Warning: Keeping legacy directory link at $dest." >&2
-        return 0
-    fi
-    stage=$(mktemp -d "${dest}.migration.XXXXXX") || return
-    trap 'rm -rf "$stage"' EXIT
-    # Keep service-local files and permissions when only config.yml is managed.
-    if [ -d "$old_dir" ]; then
-        cp -pR "$old_dir" "$stage/config" || return
-    else
-        mkdir "$stage/config" || return
-    fi
-    rm -f "$stage/config/config.yml" || return
-    ln -s "$src" "$stage/config/config.yml" || return
-    backup=$(move_to_backup "$dest") || return
-    if ! mv "$stage/config" "$dest"; then
-        if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
-            mv "$backup" "$dest" && rmdir "${backup%/*}"
-        fi
-        return 1
-    fi
-    echo "- Migrated legacy directory link: $dest (original: $backup)"
-)
-
-apply_mise_dotfile() {
-    local repo_root=$1 target_home=$2 dest=$3 src=$4 status=0
-    HOME="$target_home" dotfiles_mise_config "$repo_root" "$repo_root/dotfiles.toml" '' dot apply "$dest" || status=$?
-    if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
-        [ "$status" -ne 0 ] || return 0
-        rm "$dest" || return "$status"
-    fi
-    echo "Error: mise failed to deploy the expected link at $dest." >&2
-    [ "$status" -ne 0 ] || status=1
-    return "$status"
-}
-
-create_symlinks() {
-    local repo_root=$1 target_home=$2 force=$3 legacy_root=${4:-} scope=${5:-all}
-    local path source_path src dest parent link backup link_home link_path replace status
-
-    echo "Creating symlinks..."
-    while read -r path source_path; do
-        src="$repo_root/$source_path"
-        link_home=$target_home
-        link_path=$path
-        case "$path" in
-            .config/mise/conf.d/dev.toml) [ "$scope" = mise-dev ] || continue ;;
-            .config/mise/config.toml) [ "$scope" = all ] || [ "$scope" = mise ] || continue ;;
-            *) [ "$scope" = all ] || [ "$scope" = other ] || continue ;;
-        esac
-        case "$path" in
-            .config/mise/*)
-                link_home=$(mise_config_home "$target_home")
-                link_path=${path#.config/}
-                ;;
-        esac
-        dest="$link_home/$link_path"
-        case "$path" in
-            .config/gh/config.yml|.config/lazygit/config.yml)
-                parent=${path%/*}
-                if [ ! -L "$target_home" ] && ! has_symlink_parent "$target_home" "$parent"; then
-                    migrate_service_directory "$repo_root" "$target_home/$parent" "$src" "$parent" checkout || return
-                    if [ -n "$legacy_root" ]; then
-                        migrate_service_directory "$legacy_root" "$target_home/$parent" "$src" "$parent" snapshot || return
-                    fi
-                fi
-                ;;
-        esac
-        if [ -L "$link_home" ] || has_symlink_parent "$link_home" "$link_path"; then
-            echo "- Skipping path below a directory link: $dest"
-            continue
-        fi
-        link=''
-        if [ -L "$dest" ]; then
-            link=$(readlink "$dest") || return
-        fi
-        [ "$link" != "$src" ] || { echo "- Link already exists: $dest"; continue; }
-        mkdir -p "$(dirname "$dest")" || return
-        backup=''
-        if [ -e "$dest" ] || [ -L "$dest" ]; then
-            replace=$force
-            if [ "$scope" != mise-dev ]; then
-                case "$link" in
-                    "$repo_root/$path") replace=1 ;;
-                    "$legacy_root/$path"|"$legacy_root/$source_path")
-                        [ -z "$legacy_root" ] || replace=1 ;;
-                esac
-            fi
-            if [ "$replace" -ne 1 ]; then
-                echo "- Skipping existing path: $dest (use --force to replace)"
-                continue
-            fi
-            backup=$(move_to_backup "$dest") || return
-            echo "- Backed up: $dest -> $backup"
-        fi
-        echo "- Creating link: $dest -> $src"
-        status=0
-        if [ "$scope" = other ]; then
-            apply_mise_dotfile "$repo_root" "$target_home" "$dest" "$src" || status=$?
-        else
-            ln -s "$src" "$dest" || status=$?
-        fi
-        if [ "$status" -ne 0 ]; then
-            if [ -n "$backup" ]; then
-                if [ ! -e "$dest" ] && [ ! -L "$dest" ] && mv "$backup" "$dest"; then
-                    rmdir "${backup%/*}" || return "$status"
-                else
-                    printf 'Error: Could not restore %s automatically. The original is at %s.\n' "$dest" "$backup" >&2
-                    printf "Move any existing entry aside before restoring the original with \`mv %q %q\`.\n" "$backup" "$dest" >&2
-                fi
-            fi
-            return "$status"
-        fi
-    done < <(managed_dotfile_links)
-}
-
-remove_symlinks() {
-    local repo_root=$1 target_home=$2
-    local path source_path dest link link_home link_path
-
-    echo "Removing managed symlinks..."
-    while read -r path source_path; do
-        link_home=$target_home
-        link_path=$path
-        case "$path" in
-            .config/mise/*)
-                link_home=$(mise_config_home "$target_home")
-                link_path=${path#.config/}
-                ;;
-        esac
-        dest="$link_home/$link_path"
-        if [ -L "$link_home" ] || has_symlink_parent "$link_home" "$link_path"; then
-            echo "- Skipping path below a directory link: $dest"
-            continue
-        fi
-        if [ -L "$dest" ]; then
-            link=$(readlink "$dest") || return
-            if [ "$link" = "$repo_root/$source_path" ] ||
-                { [ "$path" != .config/mise/conf.d/dev.toml ] && [ "$link" = "$repo_root/$path" ]; }; then
-                echo "- Removing link: $dest"
-                rm "$dest" || return
-                continue
-            fi
-        fi
-        if [ -e "$dest" ] || [ -L "$dest" ]; then
-            echo "- Skipping unmanaged path: $dest"
-        fi
-    done < <(
-        managed_dotfile_links
-        printf '%s\n' '.config/gh .config/gh' '.config/lazygit .config/lazygit'
-    )
-}
-
-# Retain parent directory links unless explicit migration runs before deployment.
-deploy_dotfiles() {
-    local repo_root=$1 target_home=$2 force=$3 scope=${4:-all}
-    local data_home=${XDG_DATA_HOME:-$target_home/.local/share}
-    create_symlinks "$repo_root" "$target_home" "$force" "$data_home/dotfiles/current" "$scope" || return
-    echo "Configuration links point to checkout: $repo_root"
 }
 
 find_mise() {

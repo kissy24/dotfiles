@@ -1,4 +1,6 @@
-# Regenerate with: bash scripts/generate-mise.sh dotfiles > dotfiles.toml
+[settings]
+auto_install = false
+
 [dotfiles]
 "~/.zshrc" = "config/zsh/.zshrc"
 "~/.zshenv" = "config/zsh/.zshenv"
@@ -8,3 +10,14 @@
 "~/.config/rio/config.toml" = "config/rio/config.toml"
 "~/.config/lazygit/config.yml" = "config/lazygit/config.yml"
 "~/.config/gh/config.yml" = "config/gh/config.yml"
+
+[dotfiles.common]
+source = "config/mise/config.toml"
+variants = [{ default = true, target = "{{ xdg_config_home }}/mise/config.toml" }]
+
+[dotfiles.dev]
+source = "config/mise/dev.toml"
+variants = [{ profile = "dev", target = "{{ xdg_config_home }}/mise/conf.d/dev.toml" }]
+
+[tasks.bootstrap]
+run = 'exec /bin/bash "$DOTFILES_BOOTSTRAP_SCRIPT" "$DOTFILES_BOOTSTRAP_FORCE"'

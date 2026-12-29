@@ -14,7 +14,7 @@ usage() {
 Usage: ./setup.sh [--dev] [--force]
 
   --dev      Enable tools for developing these dotfiles
-  --force    Back up and replace existing dotfiles instead of skipping them
+  --force    Use mise dot apply --force and allow replacing .wslconfig and bunfig.toml
   --help     Show this help
 EOF
 }
@@ -74,14 +74,6 @@ unset GITHUB_TOKEN GH_TOKEN
 # Neither mise nor the other installers should start in the caller's project.
 cd /
 
-if ! /bin/bash "$REPO_ROOT/scripts/generate-mise.sh" dotfiles | cmp -s - "$REPO_ROOT/dotfiles.toml"; then
-    cat >&2 <<'EOF'
-Error: dotfiles.toml is missing or out of date. Regenerate it from the checkout root.
-  bash scripts/generate-mise.sh dotfiles > dotfiles.toml
-EOF
-    exit 1
-fi
-
 step="Checking system prerequisites"
 trap 'printf "Error: %s failed. Resolve the error above and rerun ./setup.sh.\n" "$step" >&2' ERR
 if [ "$(uname -s)" = Linux ]; then
@@ -104,22 +96,20 @@ step="Installing mise"
 echo "$step..."
 install_mise
 
-step="Deploying mise configuration"
-deploy_dotfiles "$REPO_ROOT" "$HOME" "$FORCE" mise
-mise_config="$(mise_config_home "$HOME")/mise/config.toml"
-mise_config_linked=0
-if [ -L "$mise_config" ] && [ "$(readlink "$mise_config")" = "$REPO_ROOT/config/mise/config.toml" ]; then
-    mise_config_linked=1
-else
-    echo "Warning: mise configuration not linked at $mise_config. Setup will use the checkout configuration." >&2
+step="Deploying configuration links"
+mise_config="$REPO_ROOT/dotfiles.toml"
+set -- dot apply
+if [ "$FORCE" -eq 1 ]; then
+    set -- "$@" --force
 fi
 if [ "$DEV" -eq 1 ]; then
-    step="Deploying mise development configuration"
-    deploy_dotfiles "$REPO_ROOT" "$HOME" "$FORCE" mise-dev
+    set -- -E dev "$@"
 fi
+dotfiles_mise_config "$REPO_ROOT" "$mise_config" '' "$@"
+
 mise_dev_config=$(managed_mise_dev_config "$REPO_ROOT" "$HOME")
 if [ "$DEV" -eq 1 ] && [ -z "$mise_dev_config" ]; then
-    echo "Error: Could not enable the mise development profile at $(mise_config_home "$HOME")/mise/conf.d/dev.toml. Resolve the conflict above and rerun ./setup.sh --dev." >&2
+    echo "Error: Expected the mise development profile link at $(mise_config_home "$HOME")/mise/conf.d/dev.toml. Check that it points to $REPO_ROOT/config/mise/dev.toml and rerun ./setup.sh --dev." >&2
     exit 1
 fi
 
@@ -134,12 +124,9 @@ done
 step="Installing macOS apps and fonts"
 install_dotfiles_casks "$REPO_ROOT"
 
-step="Deploying configuration links"
-deploy_dotfiles "$REPO_ROOT" "$HOME" "$FORCE" other
-
 step="Running the mise bootstrap task"
 DOTFILES_BOOTSTRAP_SCRIPT="$REPO_ROOT/scripts/bootstrap.sh" DOTFILES_BOOTSTRAP_FORCE="$FORCE" \
-    dotfiles_mise_config "$REPO_ROOT" "$REPO_ROOT/scripts/bootstrap.toml" '' bootstrap --only task
+    dotfiles_mise_config "$REPO_ROOT" "$mise_config" '' bootstrap --only task
 
 step="Checking installed CLI tools"
 for tool in lazygit rg gh herdr zoxide fzf nvim bun uv; do
@@ -153,8 +140,4 @@ if [ -n "$mise_dev_config" ]; then
     "$executable" --version
 fi
 
-if [ "$mise_config_linked" -eq 1 ]; then
-    echo "Setup complete. Restart your terminal."
-else
-    echo "Setup finished with the existing mise configuration preserved. To complete migration, merge the checkout's mise settings into your global configuration, restart your terminal, and verify the active tools with mise which (for example, mise which nvim)." >&2
-fi
+echo "Setup complete. Restart your terminal."

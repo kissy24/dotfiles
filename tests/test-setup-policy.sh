@@ -9,8 +9,6 @@ trap 'cat "$tmp/setup.log" >&2' ERR
 root="$tmp/checkout"
 mkdir -p "$tmp/bin" "$tmp/home" "$tmp/project" "$tmp/managed-bin" "$root"
 cp -R "$source_root/"{setup.sh,uninstall.sh,dotfiles.toml,scripts,config,packages,bin} "$root/"
-cp "$source_root/tests/fixtures/mise-dot-apply.sh" "$tmp/mise-dot-apply"
-chmod +x "$tmp/mise-dot-apply"
 ln -s "$root" "$tmp/checkout-alias"
 printf '[tools]\nnode = "latest"\n[env]\nUNTRUSTED_PROJECT = "yes"\n' > "$tmp/project/mise.toml"
 
@@ -27,11 +25,48 @@ test "$PWD" = /
 test "$MISE_CEILING_PATHS" = /
 test "$MISE_CONFIG_DIR" = /dev/null
 test "$MISE_SYSTEM_CONFIG_DIR" = /dev/null
-case "$1" in
-    dot) exec "$TEST_MISE_DOT" "$@" ;;
-esac
+environment=common
+if [ "$1" = -E ]; then
+    test "$2" = dev
+    environment=dev
+    shift 2
+fi
+if [ "$1" = dot ]; then
+    test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/dotfiles.toml"
+    test "$MISE_SYSTEM_CONFIG_FILE" = /dev/null/config.toml
+    case "$*" in
+        'dot apply'|'dot apply --force'|'dot unapply --yes') ;;
+        *) exit 99 ;;
+    esac
+    manage_fixture_link() {
+        local dest=$1 src=$2
+        if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
+            if [ "$operation" = unapply ]; then rm "$dest"; fi
+            return 0
+        fi
+        if [ "$operation" = unapply ]; then return 0; fi
+        if [ -e "$dest" ] || [ -L "$dest" ]; then
+            if [ "$force" != --force ]; then
+                printf 'Dotfile conflict at %s\n' "$dest" >&2
+                return 46
+            fi
+            rm "$dest"
+        fi
+        mkdir -p "$(dirname "$dest")"
+        ln -s "$src" "$dest"
+    }
+    operation=$2
+    force=${3:-}
+    manage_fixture_link "$HOME/.zshrc" "$FIXTURE_ROOT/config/zsh/.zshrc"
+    manage_fixture_link "$XDG_CONFIG_HOME/mise/config.toml" "$FIXTURE_ROOT/config/mise/config.toml"
+    if [ "$environment" = dev ]; then
+        manage_fixture_link "$XDG_CONFIG_HOME/mise/conf.d/dev.toml" "$FIXTURE_ROOT/config/mise/dev.toml"
+    fi
+    exit 0
+fi
 if [ "$*" = 'bootstrap --only task' ]; then
-    test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/scripts/bootstrap.toml"
+    test "$environment" = common
+    test "$MISE_GLOBAL_CONFIG_FILE" -ef "$FIXTURE_ROOT/dotfiles.toml"
     test "$MISE_SYSTEM_CONFIG_FILE" = /dev/null/config.toml
     test "$DOTFILES_BOOTSTRAP_SCRIPT" -ef "$FIXTURE_ROOT/scripts/bootstrap.sh"
     test "${TEST_MISE_TASK_STATUS}" -eq 0 || exit "$TEST_MISE_TASK_STATUS"
@@ -134,8 +169,7 @@ run_setup() (
         MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" MISE_CONFIG_DIR="$tmp/unmanaged/mise" \
         MISE_SYSTEM_CONFIG_FILE="$tmp/unmanaged/mise/conf.d/local.toml" \
         TEST_MISE_INSTALL_STATUS="${MISE_INSTALL_STATUS:-0}" \
-        TEST_MISE_TASK_STATUS="${MISE_TASK_STATUS:-0}" TEST_MISE_DOT="$tmp/mise-dot-apply" \
-        DOTFILES_TEST_CHECKOUT="$root" DOTFILES_TEST_LINKS="$source_root/tests/fixtures/dotfile-links.txt" \
+        TEST_MISE_TASK_STATUS="${MISE_TASK_STATUS:-0}" \
         MANAGED_BIN="$tmp/managed-bin" TEST_MISE_CALLS="$tmp/mise-calls" \
         TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         UV_INSTALL_CALLS="$tmp/uv-install-calls" PRE_COMMIT_FIXTURE="$tmp/pre-commit" \
@@ -146,37 +180,12 @@ run_setup() (
 
 run_uninstall() (
     cd "$tmp/project"
-    env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" \
+    env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" FIXTURE_ROOT="$root" TEST_MISE_CALLS="$tmp/mise-calls" \
         XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/unmanaged" \
         XDG_STATE_HOME="$tmp/state" WSL_CONFIG_DEST="$tmp/.wslconfig" DOTFILES_TEST_WSL=1 \
-        "${SETUP_TEST_CHECKOUT:-$root}/uninstall.sh" > "$tmp/setup.log" 2>&1
+        CODEX_HOME="${SETUP_TEST_CODEX_HOME:-}" GITHUB_TOKEN=test GH_TOKEN=test \
+        "${SETUP_TEST_CHECKOUT:-$root}/uninstall.sh" "$@" > "$tmp/setup.log" 2>&1
 )
-
-# A stale dotfile mapping must stop setup before even a requested force replacement.
-cp "$root/dotfiles.toml" "$tmp/generated-dotfiles.toml"
-sed 's|^"~/\.zshrc" = "config/zsh/\.zshrc"$|"~/.zshrc" = "config/zsh/.zshenv"|' \
-    "$tmp/generated-dotfiles.toml" > "$root/dotfiles.toml"
-grep -Fxq '"~/.zshrc" = "config/zsh/.zshenv"' "$root/dotfiles.toml"
-backup_dir="$tmp/home/.zshrc.backup-existing"
-mkdir "$backup_dir"
-printf 'previous shell settings\n' > "$backup_dir/original"
-printf 'personal shell settings\n' > "$tmp/home/.zshrc"
-status=0
-TEST_MISSING_APT_PACKAGE=git run_setup --force || status=$?
-test "$status" -eq 1
-grep -Fq 'dotfiles.toml is missing or out of date' "$tmp/setup.log"
-grep -Fq 'bash scripts/generate-mise.sh dotfiles > dotfiles.toml' "$tmp/setup.log"
-test ! -e "$tmp/apt-calls"
-test ! -e "$tmp/mise-calls"
-test ! -e "$tmp/unmanaged"
-test ! -L "$tmp/home/.zshrc"
-cmp "$tmp/home/.zshrc" <(printf 'personal shell settings\n')
-cmp "$backup_dir/original" <(printf 'previous shell settings\n')
-test "$(find "$tmp/home" -name '*.backup-*' -print)" = "$backup_dir"
-mv "$tmp/generated-dotfiles.toml" "$root/dotfiles.toml"
-unlink "$tmp/home/.zshrc"
-unlink "$backup_dir/original"
-rmdir "$backup_dir"
 
 # A tampered initial download must never be published or executed.
 mv "$tmp/bin/mise" "$tmp/mise-fixture"
@@ -217,6 +226,16 @@ test ! -e "$tmp/mise-calls"
 test ! -L "$tmp/home/.zshrc"
 : > "$tmp/apt-calls"
 
+# A dotfile conflict keeps the file and aborts before tools or post-setup work.
+printf 'personal shell settings\n' > "$tmp/home/.zshrc"
+status=0
+run_setup || status=$?
+test "$status" -eq 46
+grep -Fq 'Deploying configuration links failed.' "$tmp/setup.log"
+cmp "$tmp/home/.zshrc" <(printf 'personal shell settings\n')
+if grep -Fq 'bootstrap --only' "$tmp/mise-calls"; then exit 1; fi
+test ! -e "$tmp/.wslconfig"
+
 # A missing APT package is installed without general upgrades or removals.
 status=0
 TEST_MISSING_APT_PACKAGE=git MISE_INSTALL_STATUS=35 run_setup --force || status=$?
@@ -224,7 +243,7 @@ test "$status" -eq 35
 printf 'update\ninstall -y --no-upgrade --no-remove -- git\n' > "$tmp/wanted-apt"
 cmp "$tmp/wanted-apt" "$tmp/apt-calls"
 grep -Fq 'Installing mise tools failed.' "$tmp/setup.log"
-test ! -L "$tmp/home/.zshrc"
+test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
 test ! -e "$tmp/data/dotfiles-lsp"
 : > "$tmp/apt-calls"
 
@@ -234,7 +253,7 @@ TEST_MISMATCH_TOOL=bun run_setup || status=$?
 test "$status" -eq 1
 grep -Fq 'bun did not resolve to the checkout-managed mise tool' "$tmp/setup.log"
 test ! -e "$tmp/data/dotfiles-lsp"
-test ! -L "$tmp/home/.zshrc"
+test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
 
 # A failed task launch stops after dotfile deployment and before post-setup work.
 status=0
@@ -256,13 +275,18 @@ exit 97
 BREW
 chmod +x "$tmp/bin/brew"
 
-# Personal mise configuration survives setup without --force.
+# A personal global config is also a dotfile conflict without --force.
 mkdir -p "$tmp/unmanaged/mise"
-if [ -L "$tmp/unmanaged/mise/config.toml" ]; then
-    unlink "$tmp/unmanaged/mise/config.toml"
-fi
-printf '[tools]\nnode = "22"\n' > "$tmp/unmanaged/mise/config.toml"
-cp "$tmp/unmanaged/mise/config.toml" "$tmp/personal-mise.toml"
+mise_config="$tmp/unmanaged/mise/config.toml"
+printf '[tools]\nnode = "22"\n' > "$tmp/personal-mise.toml"
+cp "$tmp/personal-mise.toml" "$mise_config"
+status=0
+run_setup || status=$?
+test "$status" -eq 46
+grep -Fq "$mise_config" "$tmp/setup.log"
+test ! -L "$mise_config"
+cmp "$tmp/personal-mise.toml" "$mise_config"
+unlink "$mise_config"
 
 # Preserve custom Bun settings and the old manifest until the user requests a backup.
 lsp="$tmp/data/dotfiles-lsp"
@@ -275,22 +299,19 @@ status=0
 run_setup || status=$?
 test "$status" -eq 1
 grep -Fq 'bunfig.toml' "$tmp/setup.log"
-grep -Fq 'mise configuration not linked' "$tmp/setup.log"
 cmp "$tmp/custom-bunfig" "$lsp/bunfig.toml"
 grep -qx 'old manifest' "$lsp/package.json"
 grep -qx 'old lock' "$lsp/bun.lock"
 test ! -e "$tmp/home/.codex"
 test ! -L "$tmp/home/.codex"
-test ! -L "$tmp/unmanaged/mise/config.toml"
-cmp "$tmp/personal-mise.toml" "$tmp/unmanaged/mise/config.toml"
+test "$mise_config" -ef "$root/config/mise/config.toml"
 test ! -s "$tmp/apt-calls"
 test ! -e "$tmp/home/brew-calls"
 
 status=0
 run_setup --force || status=$?
 test "$status" -eq 41
-test "$tmp/unmanaged/mise/config.toml" -ef "$root/config/mise/config.toml"
-cmp "$tmp/personal-mise.toml" "$tmp/unmanaged/mise"/config.toml.backup-*/original
+test "$mise_config" -ef "$root/config/mise/config.toml"
 cmp "$tmp/custom-bunfig" "$lsp"/bunfig.toml.backup-*/original
 for file in bunfig.toml package.json bun.lock; do
     cmp "$root/packages/bun-lsp/$file" "$lsp/$file"
@@ -381,16 +402,19 @@ cp "$tmp/personal-local.toml" "$local_config"
 check_local_mise_config() {
     cmp "$tmp/personal-local.toml" "$local_config"
     test ! -L "$local_config"
-    test -z "$(find "$mise_fragments" -name 'local.toml.backup-*' -print)"
     test ! -e "$tmp/home/copilot-calls"
 }
 
-check_successful_setup() {
-    test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
+check_codex_config() {
     test ! -L "$codex_home/config.toml"
     grep -qx 'personal config' "$codex_home/config.toml"
     test "$(readlink "$codex_home/AGENTS.md")" = "$legacy_codex_link"
     test -z "$(find "$codex_home" -mindepth 1 -maxdepth 1 ! -name config.toml ! -name AGENTS.md -print)"
+}
+
+check_successful_setup() {
+    test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
+    check_codex_config
     grep -Fxq 'install --hook-type pre-commit --hook-type commit-msg --install-hooks' "$tmp/home/installed-hooks"
     cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
     check_local_mise_config
@@ -432,25 +456,32 @@ test "$(cat "$tmp/home/osv-scanner-calls")" = --version
 test ! -e "$tmp/home/legacy-osv-scanner-calls"
 unlink "$tmp/home/installed-hooks"
 
-# Uninstall recognizes links created by older setups via a checkout alias,
-# removes the managed dev link, and preserves a personal replacement.
-unlink "$tmp/home/.zshrc"
-ln -s "$tmp/checkout-alias/config/zsh/.zshrc" "$tmp/home/.zshrc"
-SETUP_TEST_CHECKOUT="$tmp/checkout-alias" run_uninstall
+# Reject retired options before removing anything. Uninstall removes managed
+# links and leaves the personal config and any personal dev replacement alone.
+for option in --packages --codex-only; do
+    status=0
+    run_uninstall "$option" || status=$?
+    test "$status" -eq 2
+    test "$tmp/home/.zshrc" -ef "$root/config/zsh/.zshrc"
+    test "$dev_link" -ef "$root/config/mise/dev.toml"
+done
+SETUP_TEST_CODEX_HOME="$codex_home" run_uninstall
 test ! -L "$tmp/home/.zshrc"
 test ! -e "$tmp/home/.zshrc"
+test ! -L "$mise_config"
+test ! -e "$mise_config"
 test ! -L "$dev_link"
 test ! -e "$dev_link"
 test -f "$root/config/mise/dev.toml"
 check_local_mise_config
+check_codex_config
 printf '[tools]\nnode = "22"\n' > "$tmp/personal-dev.toml"
 cp "$tmp/personal-dev.toml" "$dev_link"
 run_uninstall
 cmp "$tmp/personal-dev.toml" "$dev_link"
 check_local_mise_config
 
-# Ordinary --force leaves a conflict alone. Explicit --dev rejects it unless
-# --force was also supplied, in which case the original is backed up.
+# Only explicit --dev includes the dev destination. Replacing it requires --force.
 : > "$tmp/home/mise-install-profiles"
 SETUP_TEST_CODEX_HOME="$codex_home" run_setup --force
 test "$(cat "$tmp/home/mise-install-profiles")" = common
@@ -459,14 +490,13 @@ check_successful_setup
 : > "$tmp/home/mise-install-profiles"
 status=0
 run_setup --dev || status=$?
-test "$status" -ne 0
+test "$status" -eq 46
 grep -Fq "$dev_link" "$tmp/setup.log"
 cmp "$tmp/personal-dev.toml" "$dev_link"
 test ! -s "$tmp/home/mise-install-profiles"
 check_local_mise_config
 SETUP_TEST_CODEX_HOME="$codex_home" run_setup --force --dev
 test "$(readlink "$dev_link")" = "$root/config/mise/dev.toml"
-cmp "$tmp/personal-dev.toml" "$mise_fragments"/dev.toml.backup-*/original
 test "$(cat "$tmp/home/mise-install-profiles")" = dev
 check_successful_setup
 
@@ -478,6 +508,5 @@ test "$status" -eq 1
 grep -Fq 'Expected uv-managed pre-commit' "$tmp/setup.log"
 cmp "$tmp/wanted-uv-calls" "$tmp/uv-install-calls"
 test ! -e "$tmp/home/installed-hooks"
-test "$(find "$tmp/unmanaged/mise" -name 'config.toml.backup-*' | wc -l | tr -d ' ')" -eq 1
 test ! -s "$tmp/apt-calls"
 test ! -e "$tmp/home/brew-calls"

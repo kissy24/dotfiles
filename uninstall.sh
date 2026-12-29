@@ -11,7 +11,7 @@ usage() {
     cat <<'EOF'
 Usage: ./uninstall.sh [--help]
 
-Remove managed symlinks and the Windows .wslconfig when its deployment record matches.
+Remove links managed by mise. Remove the Windows .wslconfig when its deployment record matches.
 
   --help      Show this help
 EOF
@@ -23,13 +23,15 @@ case "$#:${1:-}" in
     *) usage >&2; exit 2 ;;
 esac
 
-remove_symlinks "${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles/current" "$HOME"
-remove_symlinks "$REPO_ROOT" "$HOME"
-# Older setups recorded the logical checkout path in their symlinks.
-if logical_repo_root=$(cd -L -- "$SCRIPT_DIR" 2>/dev/null && pwd -L) &&
-    [ "$logical_repo_root" != "$REPO_ROOT" ] && [ "$logical_repo_root" -ef "$REPO_ROOT" ]; then
-    remove_symlinks "$logical_repo_root" "$HOME"
+unset GITHUB_TOKEN GH_TOKEN
+mise_binary=$(find_mise) || { echo "Error: Install standalone mise before running ./uninstall.sh." >&2; exit 1; }
+check_mise_version "$mise_binary"
+
+mise_dev_config=$(managed_mise_dev_config "$REPO_ROOT" "$HOME")
+if [ -n "$mise_dev_config" ]; then
+    set -- -E dev
 fi
+dotfiles_mise_config "$REPO_ROOT" "$REPO_ROOT/dotfiles.toml" '' "$@" dot unapply --yes
 "$REPO_ROOT/scripts/install-wsl-config.sh" remove
 
 echo "Uninstallation complete."
