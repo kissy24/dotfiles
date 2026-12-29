@@ -1,11 +1,9 @@
 #!/bin/bash
 set -Eeuo pipefail
 
+# Setup does not need GitHub API credentials for its post-install steps.
+unset GITHUB_TOKEN GH_TOKEN
 REPO_ROOT=$(cd -P -- "$(dirname "$0")/.." && pwd -P)
-case "$#:${1:-}" in
-    1:0|1:1) FORCE=$1 ;;
-    *) echo "Error: Run ./setup.sh to launch the bootstrap task." >&2; exit 2 ;;
-esac
 
 # shellcheck source=scripts/lib/dotfiles.sh
 source "$REPO_ROOT/scripts/lib/dotfiles.sh"
@@ -44,7 +42,7 @@ install_pre_commit() (
     fi
     if [ ! -f "$pre_commit" ] || [ ! -x "$pre_commit" ] ||
         [ ! "$pre_commit" -ef "$tool_dir/pre-commit/bin/pre-commit" ]; then
-        echo "Error: Expected uv-managed pre-commit at $pre_commit. Check uv tool list and move any unmanaged entry aside before rerunning ./setup.sh." >&2
+        echo "Error: Expected uv-managed pre-commit at $pre_commit. Check uv tool list and move any unmanaged entry aside before rerunning mise bootstrap." >&2
         return 1
     fi
     unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
@@ -53,8 +51,8 @@ install_pre_commit() (
 )
 
 step="Resolving the dotfiles tool versions"
-trap 'printf "Error: %s failed. Resolve the error above and rerun ./setup.sh.\n" "$step" >&2' ERR
-# mise starts the bootstrap task in the home directory. Keep installers out of it.
+trap 'printf "Error: %s failed. Resolve the error above and rerun mise bootstrap.\n" "$step" >&2' ERR
+# Keep installers out of the checkout and the home directory.
 cd /
 for tool in bun uv nvim; do
     require_dotfiles_tool "$REPO_ROOT" "$tool"
@@ -62,11 +60,11 @@ done
 
 step="Configuring WSL startup"
 echo "$step..."
-"$REPO_ROOT/scripts/install-wsl-config.sh" "$FORCE"
+"$REPO_ROOT/scripts/install-wsl-config.sh" 0
 
 step="Installing Bun language servers"
 echo "$step..."
-install_bun_language_servers "$REPO_ROOT" "$FORCE"
+install_bun_language_servers "$REPO_ROOT"
 
 step="Restoring plugins and installing missing Mason language servers"
 "$REPO_ROOT/scripts/restore-plugins.sh" --install-lsp

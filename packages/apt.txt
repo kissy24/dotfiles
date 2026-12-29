@@ -1,8 +1,0 @@
-build-essential
-procps
-python3
-curl
-file
-git
-unzip
-zsh

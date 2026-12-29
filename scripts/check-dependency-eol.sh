@@ -44,7 +44,7 @@ collect_github_repositories() {
             pre-commit/pre-commit LuaLS/lua-language-server artempyanykh/marksman \
             golang/tools mason-org/mason-registry raphamorim/rio yuru7/udev-gothic
         sed -nE 's#^[[:space:]]*[[:alnum:]_-]+[[:space:]]*=[[:space:]]*"aqua:([[:alnum:]_.-]+/[[:alnum:]_.-]+)".*#\1#p' \
-            "$REPO_ROOT/config/mise/config.toml" "$REPO_ROOT/config/mise/dev.toml"
+            "$REPO_ROOT/config/mise/config.toml" "$REPO_ROOT/mise.toml" "$REPO_ROOT/mise.dev.toml"
         sed -nE "s/^[[:space:]]*[{'\"]?[[:space:]]*['\"]([[:alnum:]_.-]+\/[[:alnum:]_.-]+)['\"].*/\1/p" \
             "$REPO_ROOT"/config/nvim/lua/plugins/*.lua
         sed -nE 's#.*https://github\.com/([[:alnum:]_.-]+/[[:alnum:]_.-]+)(\.git)?.*#\1#p' \
@@ -86,7 +86,7 @@ check_casks() {
     local package response
 
     sed -nE 's/^[[:space:]]*"brew-cask:([[:alnum:]_.+-]+)"[[:space:]]*=.*/\1/p' \
-        "$REPO_ROOT/config/mise/config.toml" | sort -u > "$packages_file"
+        "$REPO_ROOT/mise.toml" | sort -u > "$packages_file"
     echo "Checking Homebrew cask lifecycle metadata..."
     while IFS= read -r package; do
         [[ -n $package ]] || continue

@@ -6,7 +6,7 @@ case "$#:${1:-}" in
     1:--help|1:-h)
         echo 'Usage: pkgupd [--mise-only]'
         echo 'mise、APT、uv、Bun、Lazy、Masonの更新を確認します。'
-        echo '--mise-only は mise 本体、開発ツール、Cask だけを確認します。'
+        echo '--mise-only は mise 本体、共通ツール、Cask だけを確認します。'
         exit 0 ;;
     *) echo 'Usage: pkgupd [--mise-only]' >&2; exit 2 ;;
 esac
@@ -27,7 +27,7 @@ source "$repo_root/scripts/lib/dotfiles.sh"
 
 update_mise_binary() {
     local binary metadata versions current candidate
-    binary=$(find_mise) || { echo "Error: Standalone mise was not found. Run ./setup.sh." >&2; return 1; }
+    binary=$(find_mise) || { echo "Error: Standalone mise was not found. Install mise and check your PATH." >&2; return 1; }
     check_mise_version "$binary"
     if [ "$binary" != "$HOME/.local/bin/mise" ] || [ -L "$binary" ]; then
         printf 'mise 本体は既存の導入元で更新してください (%s)。\n' "$binary"
@@ -61,24 +61,23 @@ print(current, candidate if key(candidate) > key(current) else current)
 }
 
 update_mise_tools() {
-    local dev_config plan changes name version current
+    local plan changes name version current
     local -a versions=()
-    dev_config=$(managed_mise_dev_config "$repo_root" "$HOME")
-    plan=$(dotfiles_mise_with_dev_config "$repo_root" "$dev_config" outdated --json)
+    plan=$(dotfiles_mise "$repo_root" outdated --json)
     changes=$(python3 -I -c '
 import json, re, sys
 from pathlib import Path
 
-configs = {Path(path).resolve() for path in sys.argv[1:] if path}
+config = Path(sys.argv[1]).resolve()
 for item in json.load(sys.stdin).values():
     source = item.get("source", {})
-    if source.get("type") != "mise.toml" or Path(source["path"]).resolve() not in configs:
+    if source.get("type") != "mise.toml" or Path(source["path"]).resolve() != config:
         continue
     name, latest, current = item["name"], item["latest"], item["current"]
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]*", name) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", latest):
         sys.exit(f"Error: Unexpected mise update candidate for {name!r}")
     print(name, latest, current or "(未導入)")
-' "$repo_root/config/mise/config.toml" "$dev_config" <<< "$plan")
+' "$repo_root/config/mise/config.toml" <<< "$plan")
     if [ -z "$changes" ]; then return 0; fi
     while read -r name version current; do
         printf '%s %s -> %s\n' "$name" "$current" "$version"
@@ -86,20 +85,16 @@ for item in json.load(sys.stdin).values():
     done <<< "$changes"
 
     if confirm '表示したバージョンの mise ツールをインストールしますか？'; then
-        if [ "$(managed_mise_dev_config "$repo_root" "$HOME")" != "$dev_config" ]; then
-            printf '確認中に mise の開発用設定が切り替わったため、中止します。\n' >&2
-            return 1
-        fi
-        dotfiles_mise_with_dev_config "$repo_root" "$dev_config" install --yes "${versions[@]}"
+        dotfiles_mise "$repo_root" install --yes "${versions[@]}"
     fi
 }
 
 update_mise_casks() {
     local owned name current plan revised rechecked
-    owned=$(dotfiles_cask_candidates "$repo_root" installed)
+    owned=$(dotfiles_cask_candidates "$repo_root")
     if [ -z "$owned" ]; then return 0; fi
     while read -r name current <&3; do
-        if dotfiles_caskroom_conflict "$name" installed; then continue; fi
+        if dotfiles_caskroom_conflict "$name"; then continue; fi
         plan=$(dotfiles_mise "$repo_root" bootstrap packages upgrade --dry-run "brew-cask:$name")
         if ! grep -Fq "install cask $name/" <<< "$plan"; then continue; fi
         printf '%s (現在 %s)\n%s\n' "$name" "$current" "$plan"
@@ -109,8 +104,8 @@ update_mise_casks() {
                 printf '確認中に Cask %s の更新計画が変わったため、中止します。\n' "$name" >&2
                 return 1
             fi
-            rechecked=$(dotfiles_cask_candidates "$repo_root" installed)
-            if ! grep -Fxq "$name $current" <<< "$rechecked" || dotfiles_caskroom_conflict "$name" installed; then
+            rechecked=$(dotfiles_cask_candidates "$repo_root")
+            if ! grep -Fxq "$name $current" <<< "$rechecked" || dotfiles_caskroom_conflict "$name"; then
                 printf '確認中に Cask %s の管理元または導入済みの版が変わったため、中止します。\n' "$name" >&2
                 return 1
             fi
@@ -130,23 +125,34 @@ fi
 if [ "$#" -eq 1 ]; then exit 0; fi
 
 update_apt_packages() {
-    local available package name version description
+    local status packages available package name version description
     local -a versions=()
+    status=$(dotfiles_mise "$repo_root" bootstrap packages status --json)
+    packages=$(/usr/bin/python3 -I -c '
+import json, re, sys
+apt = json.load(sys.stdin).get("apt", {})
+if apt.get("available") is not True:
+    sys.exit("Error: The mise APT manager is unavailable.")
+names = [item["package"] for item in apt["packages"]]
+if any(not re.fullmatch(r"[a-z0-9][a-z0-9.+-]*", name) for name in names) or len(names) != len(set(names)):
+    sys.exit("Error: Unexpected APT package name.")
+sys.stdout.write("\n".join(names))
+' <<< "$status")
+    [ -n "$packages" ] || return 0
     if [ "$(id -u)" -eq 0 ]; then
         apt-get update
     else
         sudo apt-get update
     fi
     available=$(LC_ALL=C apt list --upgradable)
-    while IFS= read -r package || [ -n "$package" ]; do
-        [[ $package =~ ^[a-z0-9][a-z0-9.+-]*$ ]] || continue
+    while IFS= read -r package; do
         while read -r name version description; do
             if [ "${name%%/*}" = "$package" ]; then
                 printf '%s %s %s\n' "$name" "$version" "$description"
                 versions+=("$package=$version")
             fi
         done <<< "$available"
-    done < "$repo_root/packages/apt.txt"
+    done <<< "$packages"
     if [ "${#versions[@]}" -gt 0 ] && confirm '表示した APT パッケージを更新しますか？'; then
         if [ "$(id -u)" -eq 0 ]; then
             apt-get install --only-upgrade --no-remove -- "${versions[@]}"
@@ -179,7 +185,7 @@ fi
 review_bun_update() (
     project="$repo_root/packages/bun-lsp"
     local destination="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles-lsp"
-    check_bun_destination "$repo_root" 0 "$destination"
+    check_bun_destination "$repo_root" "$destination"
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
     mkdir "$tmp/original" "$tmp/candidate"
@@ -213,10 +219,10 @@ review_bun_update() (
             exit 1
         fi
     done
-    check_bun_destination "$repo_root" 0 "$destination"
+    check_bun_destination "$repo_root" "$destination"
     cp "$tmp/candidate/"{package.json,bun.lock} "$project/"
     echo 'Bunの更新をcheckoutに保存しました。これからLSPに適用します。'
-    install_bun_language_servers "$repo_root" 0
+    install_bun_language_servers "$repo_root"
     echo 'LSPへの適用が完了しました。'
 )
 

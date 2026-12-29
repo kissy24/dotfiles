@@ -86,14 +86,6 @@ gh --version >/dev/null
 for tool in lazygit rg gh herdr zoxide fzf nvim bun uv go; do
     test "$(command -v "$tool")" -ef "$(mise which "$tool")"
 done
-mise_config_home=${XDG_CONFIG_HOME:-$HOME/.config}
-case "$mise_config_home" in /*) ;; *) mise_config_home="$HOME/.config" ;; esac
-dev_link="$mise_config_home/mise/conf.d/dev.toml"
-if [ -L "$dev_link" ] && [ "$dev_link" -ef "$repo_root/config/mise/dev.toml" ]; then
-    test "$(command -v osv-scanner)" -ef "$(mise which osv-scanner)"
-    osv-scanner --version >/dev/null
-fi
-
 echo "Checking that project mise versions take precedence..."
 mkdir -p "$TMP_ROOT/mise-project"
 printf '[tools]\ngo = "1.24.0"\n' > "$TMP_ROOT/mise-project/mise.toml"
@@ -163,7 +155,8 @@ bun -e '
     import config from "./config/rio/config.toml";
     import lazygit from "./config/lazygit/config.yml";
     import mise from "./config/mise/config.toml";
-    import miseDev from "./config/mise/dev.toml";
+    import miseDev from "./mise.dev.toml";
+    import bootstrap from "./mise.toml";
     assert.ok(!Object.hasOwn(mise.tools, "copilot"));
     assert.ok(!Object.hasOwn(mise.tool_alias, "copilot"));
     assert.ok(!Object.hasOwn(mise.tools, "osv-scanner"));
@@ -175,7 +168,7 @@ bun -e '
         assert.ok(!Object.hasOwn(profile.env ?? {}, "COPILOT_AUTO_UPDATE"));
     }
     for (const cask of ["rio", "font-udev-gothic-nf"]) {
-        assert.equal(mise.bootstrap.packages["brew-cask:" + cask].os, "macos");
+        assert.equal(bootstrap.bootstrap.packages["brew-cask:" + cask].os, "macos");
     }
     assert.equal(config.colors.background, "#1a1b26");
     assert.equal(config.colors.foreground, "#c0caf5");

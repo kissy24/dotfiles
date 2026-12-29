@@ -1,5 +1,19 @@
+min_version = "2026.12.18"
+
 [settings]
 auto_install = false
+
+[bootstrap.packages]
+"apt:build-essential" = "latest"
+"apt:procps" = "latest"
+"apt:python3" = "latest"
+"apt:curl" = "latest"
+"apt:file" = "latest"
+"apt:git" = "latest"
+"apt:unzip" = "latest"
+"apt:zsh" = "latest"
+"brew-cask:rio" = { os = "macos", adopt = true }
+"brew-cask:font-udev-gothic-nf" = { os = "macos" }
 
 [dotfiles]
 "~/.zshrc" = "config/zsh/.zshrc"
@@ -15,9 +29,6 @@ auto_install = false
 source = "config/mise/config.toml"
 variants = [{ default = true, target = "{{ xdg_config_home }}/mise/config.toml" }]
 
-[dotfiles.dev]
-source = "config/mise/dev.toml"
-variants = [{ profile = "dev", target = "{{ xdg_config_home }}/mise/conf.d/dev.toml" }]
-
 [tasks.bootstrap]
-run = 'exec /bin/bash "$DOTFILES_BOOTSTRAP_SCRIPT" "$DOTFILES_BOOTSTRAP_FORCE"'
+dir = "{{ config_root }}"
+run = "bash scripts/bootstrap.sh"

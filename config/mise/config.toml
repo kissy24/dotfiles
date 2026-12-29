@@ -26,7 +26,3 @@ go = "core:go"
 [settings]
 minimum_release_age = "7d"
 auto_install = false
-
-[bootstrap.packages]
-"brew-cask:rio" = { os = "macos", adopt = true }
-"brew-cask:font-udev-gothic-nf" = { os = "macos" }

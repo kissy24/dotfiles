@@ -34,7 +34,7 @@ jobs:
       - name: Check Bash syntax and run isolated migration tests
         shell: bash
         run: |
-          for script in setup.sh uninstall.sh bin/pkgupd scripts/*.sh scripts/lib/*.sh tests/*.sh; do
+          for script in .github/install-mise.sh bin/pkgupd scripts/*.sh scripts/lib/*.sh tests/*.sh; do
             bash -n "$script"
           done
           ./tests/smoke-test.sh --before-setup
@@ -47,57 +47,38 @@ jobs:
             echo "Homebrew is on the setup PATH." >&2
             exit 1
           fi
-          if [ -e "$HOME/.local/bin/mise" ] || [ -L "$HOME/.local/bin/mise" ]; then
-            mv "$HOME/.local/bin/mise" "$RUNNER_TEMP/preinstalled-mise"
-          fi
-          if command -v mise; then
-            echo "mise is on the initial setup PATH." >&2
-            exit 1
-          fi
+          bash .github/install-mise.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          mise trust
           export CODEX_HOME="$RUNNER_TEMP/dotfiles-codex"
           legacy="${XDG_DATA_HOME:-$HOME/.local/share}/dotfiles-lsp/native/current"
           mise_fragments="${XDG_CONFIG_HOME:-$HOME/.config}/mise/conf.d"
           mkdir -p "$legacy"
           mkdir -p "$mise_fragments"
           printf 'old LSP installation\n' > "$legacy/original"
-          cat > "$RUNNER_TEMP/personal-mise.toml" <<'TOML'
-          [tools]
-          copilot = "latest"
-          [tool_alias]
-          copilot = "aqua:github/copilot-cli"
-          TOML
+          printf '[env]\nDOTFILES_LOCAL_TEST = "loaded"\n' > "$RUNNER_TEMP/personal-mise.toml"
           cp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
-          assert_mise_tools_absent() {
-            "$HOME/.local/bin/mise" ls --global --installed --json | python3 -c '
-          import json, sys
-          tools = json.load(sys.stdin)
-          assert not (set(sys.argv[1:]) & set(tools)), tools
-          ' "$@"
+          check_common() {
+            test ! -e "$mise_fragments/dev.toml"
+            test ! -L "$mise_fragments/dev.toml"
+            cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
+            mise env --json | python3 -c 'import json, sys; assert json.load(sys.stdin)["DOTFILES_LOCAL_TEST"] == "loaded"'
+            mise ls --current --json | python3 -c 'import json, sys; assert "osv-scanner" not in json.load(sys.stdin)'
           }
-          ./setup.sh
-          test -x "$HOME/.local/bin/mise"
-          test ! -e "$mise_fragments/dev.toml"
-          test ! -L "$mise_fragments/dev.toml"
-          cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
-          assert_mise_tools_absent copilot osv-scanner
-          ./setup.sh --dev --force
-          test -L "$mise_fragments/dev.toml"
-          test "$mise_fragments/dev.toml" -ef "$PWD/config/mise/dev.toml"
-          cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
-          assert_mise_tools_absent copilot
-          # shellcheck disable=SC1091
-          source scripts/lib/dotfiles.sh
-          activate_dotfiles_mise_path "$PWD"
+          mise bootstrap --dry-run
+          test ! -L "${XDG_CONFIG_HOME:-$HOME/.config}/mise/config.toml"
+          mise bootstrap --yes
+          check_common
+          mise -E dev trust
+          mise -E dev bootstrap --force-dotfiles --yes
+          mise -E dev which osv-scanner
+          mise -E dev exec -- osv-scanner --version
+          check_common
           test ! -e "$CODEX_HOME"
           test ! -L "$CODEX_HOME"
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-first.json"
-          ./setup.sh --force
-          test -L "$mise_fragments/dev.toml"
-          test "$mise_fragments/dev.toml" -ef "$PWD/config/mise/dev.toml"
-          cmp "$RUNNER_TEMP/personal-mise.toml" "$mise_fragments/local.toml"
-          assert_mise_tools_absent copilot
-          test ! -e "$CODEX_HOME"
-          test ! -L "$CODEX_HOME"
+          mise bootstrap --force-dotfiles --yes
+          check_common
           python3 tests/setup_state.py > "$RUNNER_TEMP/setup-second.json"
           diff -u "$RUNNER_TEMP/setup-first.json" "$RUNNER_TEMP/setup-second.json"
           git diff --exit-code -- config/nvim/lazy-lock.json
@@ -152,8 +133,8 @@ jobs:
           # shellcheck disable=SC1091
           source scripts/lib/dotfiles.sh
           mise_fragments="${XDG_CONFIG_HOME:-$HOME/.config}/mise/conf.d"
-          scanner_executable=$(dotfiles_mise "$PWD" which osv-scanner)
-          ./uninstall.sh
+          scanner_executable=$("$HOME/.local/bin/mise" -E dev which osv-scanner)
+          "$HOME/.local/bin/mise" dot unapply --yes
           test ! -L "$HOME/.zshrc"
           test ! -L "$HOME/.config/nvim"
           test ! -L "$HOME/.config/gh/config.yml"
@@ -195,13 +176,10 @@ jobs:
             echo "Homebrew is still available after moving the preinstalled prefix." >&2
             exit 1
           fi
-          if [ -e "$HOME/.local/bin/mise" ] || [ -L "$HOME/.local/bin/mise" ]; then
-            mv "$HOME/.local/bin/mise" "$RUNNER_TEMP/preinstalled-mise"
-          fi
-          # shellcheck disable=SC1091
-          source scripts/lib/dotfiles.sh
-          install_mise
-          install_dotfiles_casks "$PWD"
+          bash .github/install-mise.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          mise trust
+          mise bootstrap packages apply --manager brew-cask --yes
           test -d /Applications/rio.app
           test -x /opt/homebrew/bin/rio
           /opt/homebrew/bin/rio --version
@@ -209,7 +187,7 @@ jobs:
             stat -f '%i:%m %N' /Applications/rio.app /opt/homebrew/bin/rio "$HOME"/Library/Fonts/UDEVGothic*NF*.ttf
           }
           cask_state > "$RUNNER_TEMP/casks-first.txt"
-          dotfiles_mise "$PWD" bootstrap packages status --json > "$RUNNER_TEMP/casks-first.json"
+          mise bootstrap packages status --json > "$RUNNER_TEMP/casks-first.json"
           python3 -c '
           import json, sys
           packages = json.load(sys.stdin)["brew-cask"]["packages"]
@@ -217,8 +195,8 @@ jobs:
           if not {"rio", "font-udev-gothic-nf"} <= installed:
               sys.exit(f"Expected both Casks to be managed by mise, got {sorted(installed)}")
           ' < "$RUNNER_TEMP/casks-first.json"
-          install_dotfiles_casks "$PWD"
+          mise bootstrap packages apply --manager brew-cask --yes
           cask_state > "$RUNNER_TEMP/casks-second.txt"
-          dotfiles_mise "$PWD" bootstrap packages status --json > "$RUNNER_TEMP/casks-second.json"
+          mise bootstrap packages status --json > "$RUNNER_TEMP/casks-second.json"
           diff -u "$RUNNER_TEMP/casks-first.txt" "$RUNNER_TEMP/casks-second.txt"
           diff -u "$RUNNER_TEMP/casks-first.json" "$RUNNER_TEMP/casks-second.json"
