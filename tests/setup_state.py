@@ -27,13 +27,10 @@ destinations = [
     (config_home / "mise/config.toml" if dest == ".config/mise/config.toml" else home / dest, root / source)
     for dest, source in (row.split() for row in managed)
 ]
-destinations.append((config_home / "mise/conf.d/dev.toml", root / "config/mise/dev.toml"))
 for dest, source in destinations:
     links[str(dest)] = os.readlink(dest)
     if not dest.samefile(source):
         raise ValueError(f"{dest} points outside the expected checkout path")
-backups = sorted(str(item) for dest, _ in destinations
-                 for item in dest.parent.glob(dest.name + ".backup-*"))
 
 hooks_dir = Path(command("git", "rev-parse", "--git-path", "hooks"))
 hooks = {name: digest(root / hooks_dir / name) for name in ("pre-commit", "commit-msg")}
@@ -64,7 +61,7 @@ if (lsp / "node_modules/.bin/typescript-language-server").exists():
     raise ValueError("Bun unexpectedly installed the TypeScript language server")
 
 print(json.dumps({
-    "links": links, "backups": backups, "hooks": hooks,
+    "links": links, "hooks": hooks,
     "nvim_heads": plugins, "mason_receipts": mason_servers,
     "mise_version": command("mise", "--version"),
     "mise_tools": json.loads(command("mise", "ls", "--global", "--installed", "--json")),

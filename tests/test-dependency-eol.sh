@@ -11,15 +11,15 @@ printf '  - repo: https://github.com/example/hook\n' > "$repo/.pre-commit-config
 printf 'local lazyrepo = "https://github.com/example/lazy.nvim.git"\n' > "$repo/config/nvim/lua/base/lazy.lua"
 printf '    "example/nvim-plugin",\n' > "$repo/config/nvim/lua/plugins/test.lua"
 printf '  - uses: example/action@deadbeef\n' > "$repo/.github/workflows/test.yml"
+printf '[tool_alias]\nherdr = "aqua:herdrdev/herdr"\n' > "$repo/config/mise/config.toml"
 {
-    printf '[tool_alias]\nherdr = "aqua:herdrdev/herdr"\n'
     printf '[bootstrap.packages]\n'
     for name in disabled deprecated missing invalid wrongtype offline; do
         printf '"brew-cask:cask-%s" = { os = "macos" }\n' "$name"
     done
     printf '"brew-cask:rio" = { os = "macos" }\n'
-} > "$repo/config/mise/config.toml"
-printf '[tool_alias]\nosv-scanner = "aqua:example/dev-cli"\n' > "$repo/config/mise/dev.toml"
+} > "$repo/mise.toml"
+printf '[tool_alias]\nosv-scanner = "aqua:example/dev-cli"\n' > "$repo/mise.dev.toml"
 cat > "$tmp/bin/curl" <<'CURL'
 #!/bin/bash
 url=${!#}

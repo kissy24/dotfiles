@@ -16,8 +16,7 @@ ln -s "$checkout/config/nvim" "$tmp/home/.config/nvim"
 cp "$root/bin/pkgupd" "$checkout/bin/pkgupd"
 cp "$root/scripts/lib/"*.sh "$checkout/scripts/lib/"
 cp "$root/config/mise/config.toml" "$checkout/config/mise/config.toml"
-cp "$root/config/mise/dev.toml" "$checkout/config/mise/dev.toml"
-cp "$root/packages/apt.txt" "$checkout/packages/apt.txt"
+cp "$root/"{mise.toml,mise.dev.toml} "$checkout/"
 printf '[tools]\nnode = "latest"\n[env]\nUNTRUSTED_PROJECT = "yes"\n' > "$tmp/project/mise.toml"
 ln -s "$checkout/bin/pkgupd" "$tmp/home/.local/bin/pkgupd"
 cp "$root/packages/bun-lsp/"{package.json,bun.lock,bunfig.toml} "$bun_project/"
@@ -50,13 +49,10 @@ if [ "$tool" = mise ] && [ "$*" != --version ]; then
     test "$PWD" = /
     test "$MISE_GLOBAL_CONFIG_FILE" -ef "$CHECKOUT/config/mise/config.toml"
     test "$MISE_CEILING_PATHS" = /
-    if [ "$*" = 'outdated --json' ] || [ "$1" = install ]; then
-        profile=common
-        if [ "${MISE_SYSTEM_CONFIG_FILE:-}" -ef "$CHECKOUT/config/mise/dev.toml" ]; then
-            profile=dev
-        fi
-        printf '%s\n' "$profile" >> "$PROFILE_LOG"
-    fi
+    test "$MISE_SYSTEM_CONFIG_FILE" -ef "$CHECKOUT/mise.toml"
+    test "$MISE_CONFIG_DIR" = /dev/null
+    test "$MISE_SYSTEM_CONFIG_DIR" = /dev/null
+    test -z "${MISE_ENV+x}"
 fi
 printf '%s\n' "$call" >> "$LOG"
 if [ "$call" = "$FAIL_AT" ]; then
@@ -83,15 +79,13 @@ if os.environ["CANDIDATES"] == "yes":
         "name": "copilot", "current": "1.0.0", "latest": "1.1.0",
         "source": {"type": "mise.toml", "path": os.path.join(os.environ["XDG_CONFIG_HOME"], "mise/conf.d/local.toml")},
     }
-if os.environ["TEST_DEV_UPDATES"] == "yes":
-    outdated["osv-scanner"] = {
-        "name": "osv-scanner", "current": "2.0.0", "latest": "2.1.0",
-        "source": {"type": "mise.toml", "path": os.path.join(os.environ["CHECKOUT"], "config/mise/dev.toml")},
-    }
+outdated["osv-scanner"] = {
+    "name": "osv-scanner", "current": "2.0.0", "latest": "2.1.0",
+    "source": {"type": "mise.toml", "path": os.path.join(os.environ["CHECKOUT"], "mise.dev.toml")},
+}
 print(json.dumps(outdated))
 ' ;;
     'mise install --yes ripgrep@15.0.0') ;;
-    'mise install --yes ripgrep@15.0.0 osv-scanner@2.1.0') ;;
     'mise bin-paths') printf '%s\n' "$MOCK_BIN" ;;
     'mise which uv'|'mise which bun'|'mise which nvim')
         if [ "$2" = "$TEST_MISMATCH_TOOL" ]; then
@@ -100,7 +94,9 @@ print(json.dumps(outdated))
             printf '%s/%s\n' "$MOCK_BIN" "$2"
         fi ;;
     'mise bootstrap packages status --json')
-        if [ "$(grep -Fxc "$call" "$LOG")" -gt 1 ]; then
+        if [ "$TEST_OS" = Linux ]; then
+            printf '%s\n' "$APT_STATUS"
+        elif [ "$(grep -Fxc "$call" "$LOG")" -gt 1 ]; then
             if [ -n "$CASK_COMPETE_RECHECK" ]; then
                 mkdir -p "$TEST_MAC_ROOT$CASK_COMPETE_RECHECK"
             fi
@@ -115,9 +111,6 @@ print(json.dumps(outdated))
             printf '%s' "$CASK_UPDATE"
         fi ;;
     'mise bootstrap packages upgrade --yes brew-cask:rio') ;;
-    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio brew-cask:font-udev-gothic-nf'|\
-    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio'|\
-    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf') ;;
     'sudo apt-get update'|'sudo apt-get install --only-upgrade --no-remove -- git=2.0') ;;
     'apt list --upgradable') printf '%s\n' "$APT_UPGRADES" ;;
     'uv tool list --outdated --exclude-newer 7 days --color never')
@@ -156,7 +149,7 @@ cp "$tmp/bin/manager" "$tmp/bin/different-tool"
 
 run_fixture() {
     : > "$tmp/calls"
-    : > "$tmp/profiles"
+    local apt_status='{"apt":{"available":true,"packages":[{"package":"git"}]}}'
     local cask_status='{"brew-cask":{"available":true,"packages":[]}}'
     env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp/home" XDG_DATA_HOME="$tmp/data" BASH_ENV="$tmp/isolated-bash" \
         TEST_OS="${TEST_OS:-Linux}" FAIL_AT="${FAIL_AT:-}" LOG="$tmp/calls" BUN_PROJECT="$bun_project" \
@@ -164,7 +157,7 @@ run_fixture() {
         XDG_CONFIG_HOME="${TEST_CONFIG_HOME:-$tmp/home/.config}" TEST_MISMATCH_TOOL="${TEST_MISMATCH_TOOL:-}" \
         BUN_UPDATE_CHANGES="${BUN_UPDATE_CHANGES:-1}" \
         MISE_GLOBAL_CONFIG_FILE="$tmp/project/mise.toml" CHECKOUT="$checkout" MOCK_BIN="$tmp/bin" \
-        UNTRUSTED_CONFIG="$tmp/project/mise.toml" PROFILE_LOG="$tmp/profiles" TEST_DEV_UPDATES="${DEV_UPDATES:-no}" \
+        UNTRUSTED_CONFIG="$tmp/project/mise.toml" MISE_ENV=dev APT_STATUS="${APT_STATUS-$apt_status}" \
         TEST_MISE_UPDATES="${MISE_UPDATES-yes}" APT_UPGRADES="${APT_UPGRADES-$'Listing...\ngit/jammy 2.0 amd64 [upgradable from: 1.0]\nunmanaged-apt/jammy 2.0 amd64 [upgradable from: 1.0]'}" \
         UV_UPGRADES="${UV_UPGRADES-$'pre-commit v4.7.0 [latest: 4.8.0]\nunmanaged-uv v1.0 [latest: 2.0]'}" \
         CASK_STATUS="${CASK_STATUS-$cask_status}" \
@@ -197,7 +190,7 @@ expect_no_bun_apply_prompt() {
 mise_preview=('mise --version' 'mise version --json' 'mise outdated --json')
 mise_apply='mise install --yes ripgrep@15.0.0'
 mise_env=('mise bin-paths' 'mise which uv' 'mise which bun')
-apt_preview=('sudo apt-get update' 'apt list --upgradable')
+apt_preview=('mise bootstrap packages status --json' 'sudo apt-get update' 'apt list --upgradable')
 uv_preview='uv tool list --outdated --exclude-newer 7 days --color never'
 decline_other_upgrades=("${mise_preview[@]}" "${apt_preview[@]}" "${mise_env[@]}" "$uv_preview")
 decline_before_bun=$'n\nn\nn'
@@ -214,63 +207,15 @@ grep -Fq '14.0.0' "$tmp/output"
 grep -Fq '15.0.0' "$tmp/output"
 grep -Fxq 'node = "latest"' "$tmp/project/mise.toml"
 
-# A checkout may contain the development definitions even when the user has
-# not enabled them. An unrelated symlink at that location is also unselected.
+# Personal and development definitions stay outside pkgupd's update scope.
 mise_fragments="$tmp/home/.config/mise/conf.d"
 mkdir -p "$mise_fragments"
 printf '[tools]\ncopilot = "latest"\n' > "$tmp/personal-mise.toml"
 cp "$tmp/personal-mise.toml" "$mise_fragments/local.toml"
-for selection in absent foreign; do
-    if [ "$selection" = foreign ]; then
-        ln -s "$tmp/personal-mise.toml" "$mise_fragments/dev.toml"
-    fi
-    DEV_UPDATES=yes run_pkgupd --mise-only <<< y
-    expect_calls "${mise_preview[@]}" "$mise_apply"
-    printf 'common\ncommon\n' | diff -u - "$tmp/profiles"
-    if grep -Eq '(^|[[:space:]])(copilot|osv-scanner|node)[[:space:]]' "$tmp/output"; then exit 1; fi
-done
-test "$(readlink "$mise_fragments/dev.toml")" = "$tmp/personal-mise.toml"
-unlink "$mise_fragments/dev.toml"
-
-# Only the checkout-managed link can add dev candidates. The preview excludes
-# personal and project tools and applies only the versions explicitly accepted.
-ln -s "$checkout/config/mise/dev.toml" "$mise_fragments/dev.toml"
-printf '\n' > "$tmp/empty-reply"
-for reply in /dev/null "$tmp/empty-reply"; do
-    DEV_UPDATES=yes run_pkgupd --mise-only < "$reply"
-    expect_calls "${mise_preview[@]}"
-    test "$(cat "$tmp/profiles")" = dev
-    grep -Fxq 'osv-scanner 2.0.0 -> 2.1.0' "$tmp/output"
-    if grep -Eq '(^|[[:space:]])(node|copilot)[[:space:]]' "$tmp/output"; then exit 1; fi
-done
-DEV_UPDATES=yes run_pkgupd --mise-only <<< y
-expect_calls "${mise_preview[@]}" "$mise_apply osv-scanner@2.1.0"
-printf 'dev\ndev\n' | diff -u - "$tmp/profiles"
+run_pkgupd --mise-only <<< y
+expect_calls "${mise_preview[@]}" "$mise_apply"
+if grep -Eq '(^|[[:space:]])(copilot|osv-scanner|node)[[:space:]]' "$tmp/output"; then exit 1; fi
 cmp "$tmp/personal-mise.toml" "$mise_fragments/local.toml"
-grep -Fxq 'node = "latest"' "$tmp/project/mise.toml"
-
-# Withdraw the managed link while confirmation is open, then approve the
-# old preview. pkgupd must abort before applying the now-stale plan.
-approval="$tmp/approval"
-mkfifo "$approval"
-: > "$tmp/output"
-( DEV_UPDATES=yes run_pkgupd --mise-only < "$approval" || exit "$?" ) &
-update_pid=$!
-exec 9> "$approval"
-for _ in {1..100}; do
-    if grep -Fq '[y/N] ' "$tmp/output"; then break; fi
-    sleep 0.05
-done
-if grep -Fq '[y/N] ' "$tmp/output"; then
-    unlink "$mise_fragments/dev.toml"
-    printf 'y\n' >&9
-fi
-exec 9>&-
-status=0
-wait "$update_pid" || status=$?
-test "$status" -eq 1
-expect_calls "${mise_preview[@]}"
-grep -Fq '確認中に mise の開発用設定が切り替わった' "$tmp/output"
 
 status=0
 run_pkgupd --homebrew-only < /dev/null || status=$?
@@ -326,7 +271,7 @@ grep -Fq 'bunfig.toml' "$tmp/output"
     # shellcheck source=scripts/lib/dotfiles.sh
     source "$checkout/scripts/lib/dotfiles.sh"
     export PATH="$tmp/bin:/usr/bin:/bin" XDG_DATA_HOME="$tmp/data"
-    if install_bun_language_servers "$checkout" 0 2>"$tmp/rejection"; then
+    if install_bun_language_servers "$checkout" 2>"$tmp/rejection"; then
         exit 1
     fi
     grep -Fq 'bunfig.toml' "$tmp/rejection"
@@ -393,67 +338,6 @@ expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json' \
     'mise bootstrap packages upgrade --dry-run brew-cask:rio'
 grep -Fq '更新計画が変わった' "$tmp/output"
 
-# Exercise the setup Cask stage with the same fake command runner. Installed
-# files in the user's test home remain intact on Darwin and on failed status.
-mkdir -p "$tmp/home/Applications/rio.app"
-printf 'personal app\n' > "$tmp/home/Applications/rio.app/sentinel"
-setup_casks() {
-    # The child Bash expands its own positional argument.
-    # shellcheck disable=SC2016
-    TEST_OS=Darwin run_fixture bash -euc 'source "$1/scripts/lib/dotfiles.sh"; install_dotfiles_casks "$1"' _ "$checkout"
-}
-CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"missing"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
-    setup_casks
-expect_calls 'mise bootstrap packages status --json' \
-    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf'
-grep -Fxq 'personal app' "$tmp/home/Applications/rio.app/sentinel"
-
-status=0
-CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"error","reason":"mocked API failure"}]}}' \
-    setup_casks || status=$?
-test "$status" -ne 0
-expect_calls 'mise bootstrap packages status --json'
-grep -Fq 'mocked API failure' "$tmp/output"
-
-# Homebrew can remain on PATH. Setup installs just the unclaimed target.
-ln -s manager "$tmp/bin/brew"
-CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"homebrew","installed_version":"0.1"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
-    setup_casks
-expect_calls 'mise bootstrap packages status --json' \
-    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf'
-
-# An Intel Homebrew receipt may not be visible to mise. Protect that Cask
-# even when mise says it is missing and brew has been removed from PATH.
-unlink "$tmp/bin/brew"
-mv "$tmp/home/Applications/rio.app" "$tmp/personal-rio.app"
-intel_rio="$tmp/macos/usr/local/Caskroom/rio"
-mkdir -p "$intel_rio"
-printf 'Intel receipt
-' > "$intel_rio/receipt"
-CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"missing"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
-    setup_casks
-expect_calls 'mise bootstrap packages status --json' \
-    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:font-udev-gothic-nf'
-grep -Fxq 'Intel receipt' "$intel_rio/receipt"
-mv "$intel_rio" "$tmp/intel-rio"
-
-# An unmanaged font protects that target while the unclaimed Rio can install.
-mkdir -p "$tmp/home/Library/Fonts"
-font="$tmp/home/Library/Fonts/UDEVGothicNFLG-Regular.ttf"
-printf 'personal font\n' > "$font"
-CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"missing"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
-    setup_casks
-expect_calls 'mise bootstrap packages status --json' \
-    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio'
-grep -Fxq 'personal font' "$font"
-mv "$font" "$tmp/personal-font"
-
-# Without either receipt or existing artifacts, both can still be installed.
-CASK_STATUS='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"missing"},{"package":"font-udev-gothic-nf","state":"missing"}]}}' \
-    setup_casks
-expect_calls 'mise bootstrap packages status --json' \
-    'mise bootstrap packages apply --manager brew-cask --yes brew-cask:rio brew-cask:font-udev-gothic-nf'
-
 # When both managers are present, only the mise-owned target is updated.
 ln -s manager "$tmp/bin/brew"
 mixed_status='{"brew-cask":{"available":true,"packages":[{"package":"rio","state":"installed","managed_by":"mise","installed_version":"0.1"},{"package":"font-udev-gothic-nf","state":"installed","managed_by":"homebrew","installed_version":"2.0"}]}}'
@@ -497,6 +381,14 @@ MISE_UPDATES=no run_pkgupd --mise-only <<< y
 expect_calls "${mise_preview[@]}"
 test "$(grep -Fc '[y/N]' "$tmp/output" || true)" -eq 0
 
+# Invalid APT status must stop before invoking apt.
+status=0
+APT_STATUS='{"apt":{"available":true,"packages":[{"package":"git"},{"package":"git"}]}}' \
+    run_pkgupd < /dev/null || status=$?
+test "$status" -eq 1
+expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json'
+grep -Fq 'Unexpected APT package name.' "$tmp/output"
+
 # Failures propagate and prevent later operations.
 status=0
 FAIL_AT='mise outdated --json' run_pkgupd <<< y || status=$?
@@ -505,6 +397,6 @@ expect_calls "${mise_preview[@]}"
 status=0
 FAIL_AT='sudo apt-get update' run_pkgupd < /dev/null || status=$?
 test "$status" -eq 35
-expect_calls "${mise_preview[@]}" 'sudo apt-get update'
+expect_calls "${mise_preview[@]}" 'mise bootstrap packages status --json' 'sudo apt-get update'
 
 echo 'pkgupd scopes updates, confirms the displayed candidates, and propagates failures.'

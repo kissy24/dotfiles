@@ -97,7 +97,7 @@ export KEYTIMEOUT=20
 bindkey -v
 bindkey -M viins 'jj' vi-cmd-mode
 
-# CLI補完はsetup.shで生成したキャッシュを優先する。
+# CLI補完は mise bootstrap で生成したキャッシュを優先する。
 zsh_completion_dir="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/zsh"
 if [[ -r "$zsh_completion_dir/uv.zsh" ]]; then
     source "$zsh_completion_dir/uv.zsh"
@@ -181,7 +181,7 @@ if command -v zoxide >/dev/null 2>&1; then
     eval "$(zoxide init zsh)"
 fi
 
-# マシン固有の設定（Git・setup.shの管理対象外）
+# マシン固有の設定（Git・mise bootstrap の管理対象外）
 if [[ -r "$HOME/.zshrc.local" ]]; then
     source "$HOME/.zshrc.local"
 fi
