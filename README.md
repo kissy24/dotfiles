@@ -9,7 +9,7 @@
 ## 前提
 
 - Git 2.19 以降と Homebrew を使わずに導入した mise 2026.12.18 以降が必要です。macOS では先に Apple Command Line Tools を導入してください。[mise のインストール](https://mise.jdx.dev/installing-mise.html)
-- Homebrew で Rio や UDEV Gothic を導入済みの場合は、先に所有状態を確認してください。[Cask の移行手順](docs/migrate-homebrew-to-mise.md)
+- Homebrew で Rio や UDEV Gothic を導入済みの場合は、先に所有状態を確認してください。
 - WSL の `.wslconfig` によっては Linux GUI が無効になります。
 
 ## セットアップ
